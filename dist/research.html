@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#102d36">
+  <meta name="description" content="A research proposal for testing maneuver timing and multi-vessel clearance with paired historical AIS replays.">
+  <title>Who gets closer? · Crossing Room research brief</title>
+  <style>
+    @font-face { font-family: "DM Sans"; src: url("./fonts/dm-sans.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+    @font-face { font-family: "IBM Plex Mono"; src: url("./fonts/plex-mono.woff2") format("woff2"); font-display: swap; }
+    :root {
+      color-scheme: light;
+      --paper: #fafaf4;
+      --ink: #142f35;
+      --body: #2a4042;
+      --muted: #4b6261;
+      --teal: #096859;
+      --rule: #c8d4cc;
+      --wash: #e9f0e8;
+      --night: #102d36;
+      --sans: "DM Sans", system-ui, sans-serif;
+      --mono: "IBM Plex Mono", ui-monospace, monospace;
+      --serif: "Baskervville", "Iowan Old Style", Georgia, serif;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body { margin: 0; background: var(--paper); color: var(--body); font: 1rem/1.62 var(--sans); }
+    a { color: var(--teal); text-underline-offset: .2em; text-decoration-thickness: 1px; }
+    a:hover { text-decoration-thickness: 2px; }
+    a:focus-visible, button:focus-visible { outline: 3px solid #c67b26; outline-offset: 3px; }
+    .skip { position: absolute; top: -6rem; left: 1rem; padding: .6rem 1rem; color: white; background: var(--night); z-index: 2; }
+    .skip:focus { top: .3rem; }
+    .wrap { width: min(70rem, calc(100% - 4rem)); margin: 0 auto; }
+    .top { background: var(--night); color: #f0f6ea; }
+    .bar { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 4.25rem; }
+    .brand { font-weight: 700; letter-spacing: -.035em; font-size: 1.2rem; color: inherit; text-decoration: none; }
+    .back { padding: .4rem .7rem; border: 1px solid #53717a; border-radius: .35rem; color: #eef7f1; font-size: .85rem; text-decoration: none; }
+    .back:hover { background: #25454d; }
+    .mast { padding: 4.8rem 0 2.7rem; border-bottom: 1px solid var(--rule); }
+    .kicker, .rail-title, .subhead { margin: 0 0 .7rem; color: var(--teal); font: 600 .74rem/1.5 var(--mono); letter-spacing: .11em; text-transform: uppercase; }
+    h1, h2 { color: var(--ink); font-family: var(--serif); font-weight: 500; }
+    h1 { max-width: 16.5ch; font-size: clamp(2.75rem, 6.6vw, 5.7rem); line-height: .99; letter-spacing: -.055em; margin: .65rem 0 1.35rem; }
+    .dek { max-width: 45rem; color: #374f4f; font-size: clamp(1.08rem, 1.9vw, 1.4rem); line-height: 1.45; margin: 0; }
+    .meta { display: flex; align-items: center; flex-wrap: wrap; column-gap: 1.5rem; row-gap: .5rem; margin-top: 1.75rem; font-size: .8rem; color: var(--muted); }
+    .meta time { font-family: var(--mono); }
+    .text-button { background: transparent; border: 0; padding: .3rem 0; color: var(--teal); cursor: pointer; font: inherit; text-decoration: underline; text-underline-offset: .2em; }
+    .text-button:hover { text-decoration-thickness: 2px; }
+    .layout { display: grid; grid-template-columns: minmax(9rem, 13rem) minmax(0, 48rem); gap: clamp(2rem, 6vw, 6rem); justify-content: start; margin: 3.25rem auto 5rem; }
+    aside nav { position: sticky; top: 1.4rem; border-top: 2px solid var(--ink); padding-top: .8rem; }
+    aside nav a { display: block; margin: .65rem 0; color: var(--body); font-size: .9rem; text-decoration: none; }
+    aside nav a:hover { text-decoration: underline; }
+    main { min-width: 0; }
+    section { scroll-margin-top: 1rem; }
+    section + section { margin-top: 2.75rem; padding-top: 1.6rem; border-top: 1px solid var(--rule); }
+    h2 { margin: 0 0 .9rem; font-size: clamp(1.9rem, 3vw, 2.55rem); letter-spacing: -.04em; line-height: 1.12; }
+    h3 { margin: 1.45rem 0 .35rem; color: var(--ink); font-size: 1.12rem; line-height: 1.35; letter-spacing: -.015em; }
+    p { margin: .55rem 0 .9rem; }
+    ul, ol { margin: .65rem 0 1rem; padding-left: 1.35rem; }
+    li { margin: .45rem 0; padding-left: .12rem; }
+    small, .cite { font-size: .84rem; }
+    .callout { margin: 1.1rem 0 1.5rem; padding: 1rem 1.25rem; border-left: 3px solid #31776b; background: var(--wash); }
+    .callout p { margin: .25rem 0; }
+    .evidence { margin: 1.15rem 0 .7rem; }
+    .entry { display: grid; grid-template-columns: minmax(9rem, 1fr) minmax(0, 2fr); column-gap: 1.65rem; border-top: 1px solid var(--rule); padding: .85rem 0; }
+    .entry:last-child { border-bottom: 1px solid var(--rule); }
+    .entry dt { font-weight: 700; color: var(--ink); line-height: 1.35; }
+    .entry dt span { display: block; margin-top: .3rem; font: .72rem/1.4 var(--mono); color: var(--muted); }
+    .entry dd { margin: 0; font-size: .93rem; line-height: 1.55; }
+    .formula { display: block; margin: .5rem 0; font: .95rem/1.65 var(--mono); color: var(--ink); overflow-wrap: anywhere; }
+    .results { width: 100%; border-collapse: collapse; margin: .8rem 0; }
+    .results caption { text-align: left; font-weight: 650; color: var(--ink); padding-bottom: .45rem; }
+    .results th, .results td { text-align: left; padding: .6rem .4rem; border-bottom: 1px solid var(--rule); line-height: 1.35; }
+    .results thead th { color: var(--muted); font-weight: 600; font-size: .82rem; border-top: 1px solid var(--rule); }
+    .results tbody th { font-weight: 600; }
+    .results td { font: .91rem/1.4 var(--mono); white-space: nowrap; }
+    footer { background: var(--night); color: white; }
+    footer .wrap { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1.05rem 0; }
+    footer a { color: #d5e7df; font-size: .86rem; }
+    @media (max-width: 740px) {
+      .wrap { width: calc(100% - 2.25rem); }
+      .mast { padding: 2.9rem 0 1.8rem; }
+      .layout { display: block; margin-top: 1.3rem; }
+      aside nav { position: static; border-top: none; padding: .25rem 0 1rem; border-bottom: 1px solid var(--rule); margin-bottom: 1.8rem; }
+      aside nav a { display: inline-block; margin: .2rem .8rem .15rem 0; text-decoration: underline; font-size: .85rem; }
+      aside .rail-title { margin-bottom: .2rem; }
+      .entry { grid-template-columns: minmax(7.1rem, .8fr) minmax(0, 1.5fr); gap: .75rem; }
+    }
+    @media (max-width: 430px) {
+      .entry { display: block; }
+      .entry dt span { display: inline; margin-left: .5rem; }
+      .entry dd { margin-top: .28rem; }
+    }
+    @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+    @media print {
+      @page { margin: 17mm 17mm 18mm; }
+      body { font: 10pt/1.45 Georgia, serif; background: white; color: #111; }
+      .top, aside, footer, .skip, .meta button, .meta a { display: none; }
+      .wrap, .layout { display: block; width: 100%; margin: 0; }
+      .mast { padding: 0 0 .7rem; margin-bottom: 1rem; }
+      h1 { max-width: none; font-size: 32pt; }
+      h2 { font-size: 19pt; }
+      h3 { font-size: 12pt; }
+      .dek { font-size: 13pt; }
+      .meta { margin-top: .5rem; }
+      section + section { margin-top: 1rem; padding-top: .7rem; }
+      h2, h3, dt { break-after: avoid; }
+      .entry, .callout { break-inside: avoid; }
+      .entry { display: block; padding: .35rem 0; }
+      .entry dt span { display: inline; margin-left: .5rem; }
+      .entry dd { font-size: 10pt; }
+      a { color: #184942; }
+      p, li { orphans: 3; widows: 3; }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to research brief</a>
+  <header class="top">
+    <div class="wrap bar">
+      <a class="brand" href="index.html">Crossing Room</a>
+      <a class="back" href="index.html">← Encounter lab</a>
+    </div>
+  </header>
+  <div class="mast">
+    <div class="wrap">
+      <p class="kicker">Research brief</p>
+      <h1>Who gets closer when a vessel changes course?</h1>
+      <p class="dek">A proposal for testing how maneuver timing and assumptions about nearby traffic change the passing distances in a multi-vessel encounter.</p>
+      <div class="meta">
+        <time datetime="2026-11">November 2026</time>
+        <button type="button" class="text-button" onclick="window.print()">Print or save PDF</button>
+        <a href="./research.html" download="crossing-room-research-brief.html">Download HTML</a>
+      </div>
+    </div>
+  </div>
+  <div class="layout wrap">
+    <aside>
+      <nav aria-label="Brief contents">
+        <p class="rail-title">In this brief</p>
+        <a href="#question">Research question</a>
+        <a href="#evidence">Prior evidence</a>
+        <a href="#alternatives">Directions considered</a>
+        <a href="#experiment">Paired experiment</a>
+        <a href="#pilot">Three replay results</a>
+        <a href="#validation">Evaluation design</a>
+        <a href="#limits">Interpretation</a>
+      </nav>
+    </aside>
+    <main id="main">
+      <section id="question">
+        <h2>Why the timing of a crossing matters</h2>
+        <p>A fishing vessel can follow the same route on two mornings and meet entirely different traffic. Even in one encounter, a turn that opens space ahead of one vessel can close space ahead of another. The order in which ships reach the crossing matters.</p>
+        <p>Xie and colleagues assigned vulnerability scores to 1&nbsp;km² cells using depth, wave height, and vessel speed. An eight-neighbor Dijkstra search found a route through that grid. Their AIS input was sampled at ten-minute intervals. Their approach supplies a voyage-level reference route. An encounter study needs synchronized positions and an explicit instant at which the navigator could have changed course or speed. <a class="cite" href="https://doi.org/10.1080/03088839.2025.2562543">Xie et al., §§3.1–3.3 and 4.2</a></p>
+        <div class="callout"><p><strong>Research question.</strong> How often does a maneuver that increases predicted clearance from the nearest-passing vessel reduce clearance from another, and how sensitive is that conclusion to when the maneuver begins and how traffic motion is estimated?</p></div>
+        <p>The proposed contribution is a reproducible comparison that identifies the vessel, time, and assumption responsible for a change in clearance. The application supplies the instrument. The frequency of that change and its value to analysts are empirical questions.</p>
+      </section>
+      <section id="evidence">
+        <h2>What existing work establishes</h2>
+        <dl class="evidence">
+          <div class="entry"><dt>Risk maps and routing<span>Yoshioka et al. · 2023</span></dt><dd>A published planner maps collision risk across several vessels and chooses course and speed changes subject to maneuvering limits and collision regulations. It establishes a close precedent for congestion-aware routing. <a class="cite" href="https://doi.org/10.1016/j.oceaneng.2023.115705">Method and encounter cases</a></dd></div>
+          <div class="entry"><dt>Time to act<span>Poo Argüelles &amp; García Maza · 2026</span></dt><dd>Their velocity-area method identifies candidate maneuvers and calculates deadlines in multi-ship, high-seas encounters. Our question concerns how the apparent effect of a delay changes when a different vessel becomes limiting or a motion assumption changes. <a class="cite" href="https://doi.org/10.1017/S0373463326101817">Deadline algorithms</a></dd></div>
+          <div class="entry"><dt>Interactive AIS displays<span>FURIOUS · 2025</span></dt><dd>FURIOUS visualizes ship domains and risk indices, supports scenario interaction, and reports usability feedback from five undergraduates and ten graduate students. A controlled task with licensed mariners could test whether comparing branches improves identification of a secondary conflict. <a class="cite" href="https://doi.org/10.1371/journal.pone.0323300">System and user study</a></dd></div>
+          <div class="entry"><dt>Encounter extraction<span>Vestre et al. · 2021</span></dt><dd>The authors used closest-approach geometry to retrieve candidate encounters from AIS and characterize observed maneuvers. They report sensitivity to selection noise. A study of maneuver effects should retain ordinary passages and report how many episodes its filters exclude. <a class="cite" href="https://doi.org/10.1017/S0373463321000357">Data and extraction, §§2–4</a></dd></div>
+          <div class="entry"><dt>Intent and response<span>Rothmund et al. · 2022</span></dt><dd>A dynamic Bayesian network infers other vessels’ intentions from motion observations. The JaxNaviSim preprint separately supports recorded traffic and vessels controlled by reactive policies. These provide stronger comparison models for testing how interactions change a replay conclusion. <a class="cite" href="https://doi.org/10.1016/j.oceaneng.2022.113080">Intent model</a> · <a class="cite" href="https://arxiv.org/abs/2611.30600">JaxNaviSim, §3.4</a></dd></div>
+          <div class="entry"><dt>Common scenarios and sea trials<span>CommonOcean · Telemetron</span></dt><dd>CommonOcean offers shareable planning scenarios, vessel models, rule monitoring and feasibility checks. Telemetron demonstrated avoidance control in Dutch North Sea trials. These are distinct validation targets for simulation reproducibility and on-water behavior. <a class="cite" href="https://www.ce.cit.tum.de/cps/software/commonocean/">CommonOcean tools</a> · <a class="cite" href="https://doi.org/10.1002/rob.21919">Telemetron field study</a></dd></div>
+        </dl>
+        <p>This is a targeted comparison of directly related work. The publishable claim would be an observed effect under a specified protocol, such as the rate of clearance losses that a first-contact display misses.</p>
+      </section>
+      <section id="alternatives">
+        <h2>Three research directions</h2>
+        <ol>
+          <li><strong>Seasonal route-risk maps.</strong> Add traffic exposure by hour and vessel class to Xie’s environmental grid. This would answer when a corridor is busiest. Establishing whether a cell score predicts harm would require exposure denominators and independently verified incidents.</li>
+          <li><strong>Learn how neighboring vessels respond.</strong> Estimate several plausible trajectories after a maneuver. This could improve traffic forecasts, but only one joint outcome is recorded per historical episode. A useful benchmark needs uncertainty calibration and independent tests of interactive behavior.</li>
+          <li><strong>Compare maneuver timing across all contacts.</strong> Branch from the same instant, change one vessel’s motion, and measure each vessel’s gain or loss in clearance. This direction is feasible with archived tracks and supports a direct test of both the assumptions and the visualization.</li>
+        </ol>
+        <p>Crossing Room implements the third direction at encounter scale. The planned course supplies a reference direction for measuring progress. The environmental routing model and a reactive traffic model are candidate extensions.</p>
+      </section>
+      <section id="experiment">
+        <h2>One encounter, paired branches</h2>
+        <p>The lab uses historical San Francisco Bay AIS positions. Each case sets a decision instant and identifies the vessel being studied as the <em>ownship</em>. Each comparison starts both branches at the same modeled state and ends at the same clock time. In the built-in cases the decision is at minute ten and the comparison horizon is fifteen minutes.</p>
+        <h3>Define the intervention</h3>
+        <p>The reference holds the ownship’s initial course and speed. The alternative changes heading, speed, or both after a chosen delay. The simulator limits the turn rate to 15° per minute and the rate of speed change to one knot per minute. These are experiment settings shared across vessels. The recorded ownship track is context for the original encounter. The reference and alternative are both modeled paths.</p>
+        <h3>Change the assumption about neighboring traffic</h3>
+        <p><strong>At-decision projection</strong> extends the contacts’ motion using observations available by the decision time. <strong>Recorded-contact replay</strong> uses their later AIS positions. Freeze the action before revealing the recorded future when testing a prospective choice. The difference between modes measures sensitivity to that motion assumption.</p>
+        <h3>Compare the same outcomes</h3>
+        <div class="callout">
+          <p>For action <em>a</em> and contact <em>i</em>, let <em>dᵢ(a)</em> be the smallest distance between their modeled positions during the common horizon. The limiting contact is the one attaining the smallest <em>dᵢ</em>.</p>
+          <span class="formula">Δᵢ = dᵢ(alternative) − dᵢ(reference)</span>
+          <p>Positive values mean the two vessels pass farther apart under that assumption. A negative value for a second vessel reveals how much clearance the change costs there. Time of closest approach and end-of-window along-track progress distinguish choices with similar minimum separation.</p>
+        </div>
+        <p>Repeat the identical heading and speed change at several delays. Inspect the whole timing sweep. Different contacts can set the minimum at different delays, and the response can have more than one local maximum. Export the run settings and outcomes so a second analyst can reproduce the comparison. Progress is expressed in nautical miles along the original direction.</p>
+      </section>
+      <section id="pilot">
+        <h2>Three replay results</h2>
+        <p>On June 15, 2023, three 30-minute windows in the U.S. Coast Guard archive captured civilian traffic near Alcatraz, Golden Gate and Alameda. Each example retains three selected vessels. The windows contain 232 reported positions in total. The longest interval between reports used to interpolate the displayed samples was 101 seconds. The cases were selected for track continuity and encounter geometry. <a class="cite" href="https://www.fisheries.noaa.gov/inport/item/70162">NOAA’s 2023 AIS archive metadata</a> · <a class="cite" href="https://coast.noaa.gov/accessais/">AccessAIS and data license</a></p>
+        <p>We applied one test maneuver to every case using engine 1.0.0. Set the course change to <strong>20° starboard</strong>, the target speed to <strong>100%</strong>, and the start delay to <strong>2 minutes</strong>. The entries below are the difference from holding course in the smallest passing distance to either selected contact. Positive values mean that distance increased.</p>
+        <table class="results">
+          <caption>Change in minimum separation over 15 minutes, nautical miles</caption>
+          <thead><tr><th scope="col">Encounter</th><th scope="col">Projected contacts</th><th scope="col">Recorded contacts</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Alcatraz crossing</th><td>−0.001</td><td>−0.036</td></tr>
+            <tr><th scope="row">Golden Gate approaches</th><td>−0.309</td><td>+0.013</td></tr>
+            <tr><th scope="row">Alameda passage</th><td>+0.562</td><td>+0.594</td></tr>
+          </tbody>
+        </table>
+        <p>At Golden Gate, the sign changes with the contact model. In recorded-contact mode, the test maneuver increases clearance from <em>Tamalpais</em> by 0.097&nbsp;NM and reduces clearance from <em>Adventure Cat 2</em> by 0.291&nbsp;NM. The latter becomes the nearest-passing vessel. The ownship falls 0.121&nbsp;NM behind the reference along its original course. These differences come from the paired model. The extra decimal places allow numerical reproduction, while AIS and motion-model errors affect their physical interpretation.</p>
+        <p>The shoreline check also flags the Golden Gate hold path at about +11 minutes and the Alameda test path at about +10 minutes. Both crossings occur after the reported closest passes. A positive separation change can therefore accompany a later intersection with land. This is one reason to evaluate geographic feasibility separately.</p>
+        <p><a class="cite" href="index.html?case=golden-gate-approaches&amp;turn=20&amp;speed=100&amp;delay=2&amp;mode=recorded">Replay the Golden Gate experiment ↗</a> · <a class="cite" href="evidence.zip" download>Download the data and reproduction scripts</a> · <a class="cite" href="pilot.csv" download>Download the six pilot results (CSV)</a></p>
+      </section>
+      <section id="validation">
+        <h2>A study that could reject the idea</h2>
+        <p>The cases in the application demonstrate the instrument. The following tests require a separately sampled corpus before they can establish an encounter rate.</p>
+        <h3>Sampling and decision-time isolation</h3>
+        <p>Pre-register a time period, ports, vessel types, minimum reporting density, maximum interpolation gap, and finite horizon. Select ordinary passages as well as close approaches using a trigger based only on tracks available at the decision instant. Preserve sampling weights if close encounters are oversampled. Separate two-vessel and three-or-more-vessel windows for analysis.</p>
+        <p>Develop the procedure on early dates, tune on subsequent dates, then lock a final time block and a second port for independent tests. Group overlapping windows from the same voyage or encounter and keep them in a single partition. Report repeated vessels across dates and a vessel-disjoint sensitivity analysis. Estimate decision-time motion entirely from earlier fixes. Centered smoothing and interpolation across the decision cut would leak information from the subsequent voyage. Freeze all parameters and choices before scoring held-out continuations.</p>
+        <h3>H1 · Optimizing for one contact transfers more clearance losses</h3>
+        <p>Use a hold-course baseline and two action selectors. One maximizes clearance from the vessel closest under the hold-course projection. The other maximizes the minimum projected clearance across contacts. Give both selectors the same bounded candidate set and progress budget. Freeze the first vessel’s identity at the decision time. Predefine ties and a materiality tolerance, then score the selected actions against the held-out recorded contacts.</p>
+        <p>The primary endpoint is the share of multi-contact encounters in which the first contact gains more than the tolerance while another loses more than the tolerance. Compare the first-contact and all-contact selections with paired differences and intervals clustered by voyage or encounter. Report the magnitude of losses, the denominator and any infeasible candidates. Similar rates and tight intervals would weaken the case for the added display.</p>
+        <h3>H2 · Timing conclusions depend on the traffic model</h3>
+        <p>At a fixed heading and speed change, compare the ordering of two delays by worst-contact separation under projected traffic and under recorded traffic. Predefine a near-tie category. Measure reversal frequency, ties and changes in limiting-contact identity. Test whether reversals are more frequent when neighbors later depart farther from their projected paths. This last grouping is available only for retrospective analysis.</p>
+        <p>Pre-register sensitivity checks for gap lengths, horizon, turn and acceleration limits, and the tolerance used to define a meaningful clearance change. Add a calibrated intent or reactive model as a third condition in an expanded benchmark. Report how conclusions change at the held-out port.</p>
+        <h3>H3 · Analysts can identify secondary conflicts more accurately</h3>
+        <p>Recruit licensed mariners and vessel-traffic analysts. Compare a chart with ordinary track vectors and closest-approach readouts against the same chart with paired branches, contact-by-contact changes and the timing sweep. Use equivalent cases, counterbalance condition order, and avoid showing the same encounter twice to a participant. Keep input data, action choices, and available time equivalent.</p>
+        <p>Ask participants to identify which contact sets the smallest passing distance after a specified change, which contact loses the most clearance, and whether the answer changes with delay. Score geometric answers against the same frozen simulator. Record response time and confidence alongside accuracy. Pilot task difficulty, size the study for a prespecified meaningful accuracy difference, and model participant and encounter effects. Have independent mariners adjudicate judgments about maneuver acceptability separately. Equal or worse accuracy would argue for simplifying the interface.</p>
+      </section>
+      <section id="limits">
+        <h2>How to interpret a result</h2>
+        <p><strong>Conditional geometry.</strong> Recorded contacts include decisions made during the actual voyage. Reusing those tracks assumes their crews repeat those decisions after the hypothetical ownship action. A projected track assumes a continuation of the estimated motion. A change between the two modes exposes dependence on these assumptions. Collision probability and the causal effect of a maneuver would require additional evidence.</p>
+        <p><strong>Incomplete observations.</strong> AIS supplies timestamped positions from participating vessels. Reporting gaps, position error, missing craft and offsets between an antenna and the hull affect measured clearance. The minimum reported by the lab is conditional on the contacts included and the horizon shown. Verify numerical accuracy with analytical two-ship cases and independent resampling before a larger study.</p>
+        <p><strong>Navigation context.</strong> Hull clearance depends on both vessel footprints. A vessel’s duties under the collision regulations depend on the encounter circumstances. Depth, charted limits, visibility, vessel status, traffic schemes, radar and a lookout all matter to a navigation decision. A study of operational suitability would require those inputs, a ship-specific dynamics model, independent navigator review and bridge-simulator trials. <a class="cite" href="https://www.imo.org/en/about/conventions/pages/colreg.aspx">IMO collision regulations</a> · <a class="cite" href="https://www.gov.uk/government/publications/mgn-379-mf-amendment-1-use-of-electronic-navigational-aids/mgn-379-mf-amendment-1-use-of-electronic-navigational-aids">Maritime and Coastguard Agency guidance</a></p>
+        <p><strong>Reproducibility.</strong> For a publication, release the case-selection script and exclusions, source versions and checksums, data splits, action definitions, common horizons, analysis code, and the complete run table. Report null results and cases in which a supposed improvement disappears when traffic assumptions change.</p>
+      </section>
+    </main>
+  </div>
+  <footer><div class="wrap"><strong>Crossing Room</strong><a href="index.html">Return to encounter lab ↑</a></div></footer>
+</body>
+</html>

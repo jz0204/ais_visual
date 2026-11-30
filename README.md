@@ -14,7 +14,7 @@ node analysis/verify.cjs
 node analysis/reproduce.cjs
 ```
 
-The last command emits the six paired pilot results as CSV. See [the data record](data/README.md) for the original archive link and SHA-256 digests, and [cartography](data/coastline.md) for shoreline sources and reconstruction. Browser scripts and the dataset have no network dependencies.
+The last command emits the six paired pilot results as CSV. With Matplotlib installed, run `python analysis/plot_pilot.py` to regenerate the Golden Gate figure. See [the data record](data/README.md) for the original archive link and SHA-256 digests, and [cartography](data/coastline.md) for shoreline sources and reconstruction. Browser scripts and the dataset have no network dependencies.
 
 ## Import a case
 

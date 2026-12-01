@@ -1,4 +1,4 @@
-"""Build the June 2023 civilian San Francisco Bay archive (Python 3.11+, stdlib)."""
+"""Reproduce the June 2023 NOAA civilian traffic archives (Python 3.11+, stdlib)."""
 from __future__ import annotations
 
 import argparse
@@ -22,7 +22,16 @@ DIGESTS = {
     "2023-06-17": "0044a8f3925fea2cd11d5e1af2b56dbc34f7ad81a01bc58862bc8c39cb7b864a",
 }
 DEFAULT_DATE = next(iter(DIGESTS))
-EXTENT = [-122.86, 37.39, -121.74, 38.17]
+REGIONS = {
+    "sf": ("noaa-sf-bay", "San Francisco Bay", [-122.86, 37.39, -121.74, 38.17]),
+    "galveston": ("noaa-galveston", "Galveston Bay & Houston Ship Channel",
+                  [-95.33, 28.96, -94.43, 29.79]),
+}
+GALVESTON_OPENINGS = {
+    "2023-06-15": ("20:24:00", [-94.7572, 29.3388], ["366978210", "355700000"]),
+    "2023-06-16": ("18:41:00", [-94.7819, 29.3430], ["366961560", "563070500"]),
+    "2023-06-17": ("22:48:00", [-94.7801, 29.3454], ["366978210", "636020426"]),
+}
 SOURCE = {
     "name": "USCG / NOAA Marine Cadastre",
     "url": "https://www.fisheries.noaa.gov/inport/item/70162",
@@ -46,15 +55,20 @@ class Dataset:
     sha256: str
     observations: Path
     output: Path
+    region: str
 
 
-def dataset(date: str) -> Dataset:
+def dataset(date: str, region: str = "sf") -> Dataset:
     stem = "AIS_" + date.replace("-", "_")
     suffix = "" if date == DEFAULT_DATE else "-" + date
+    if region == "galveston":
+        suffix = "-galveston-" + date[-2:]
+    elif region != "sf":
+        raise ValueError(f"Unknown region {region}")
     return Dataset(date, stem + ".csv",
                    "https://coast.noaa.gov/htdata/CMSP/AISDataHandler/2023/" + stem + ".zip",
                    DIGESTS[date], ROOT / "data" / f"archive_fleet_observations{suffix}.csv.gz",
-                   ROOT / "dist" / f"archive-fleet{suffix}.js")
+                   ROOT / "dist" / f"archive-fleet{suffix}.js", region)
 
 
 def sha256_file(file: Path) -> str:
@@ -73,7 +87,9 @@ def extract_archive(day: Dataset, archive: Path) -> None:
     digest = sha256_file(archive)
     if digest != day.sha256:
         raise ValueError(f"Unexpected NOAA ZIP SHA-256 {digest}")
-    west, south, east, north = EXTENT
+    west, south, east, north = REGIONS[day.region][2]
+    lat_prefixes = tuple(f"{degree}.".encode() for degree in range(int(south), int(north) + 1))
+    lon_prefixes = tuple(f"{degree}.".encode() for degree in range(int(west), int(east) + 1))
     selected = []
     with zipfile.ZipFile(archive) as zipped, zipped.open(day.member) as stream:
         header = next(csv.reader([stream.readline().decode("utf-8-sig")]))
@@ -83,7 +99,7 @@ def extract_archive(day: Dataset, archive: Path) -> None:
             # NOAA's first four fields are unquoted identifiers, dates and numbers.
             # Cheap prefix filtering avoids CSV decoding millions of out-of-area rows.
             _, _, lat, lon, _ = line.split(b",", 4)
-            if not lat.startswith((b"37.", b"38.")) or not lon.startswith((b"-121.", b"-122.")):
+            if not lat.startswith(lat_prefixes) or not lon.startswith(lon_prefixes):
                 continue
             if not (south <= float(lat) <= north and west <= float(lon) <= east):
                 continue
@@ -279,13 +295,18 @@ def build(day: Dataset) -> tuple[str, dict]:
         "gapCountOver300": sum(gap > 300 for gap in gaps),
         "changingDraftVessels": sum(bool(h) for h in draft_histories.values()), "contentSha256": reference.hexdigest(),
     }
+    prefix, title, extent = REGIONS[day.region]
+    opening = GALVESTON_OPENINGS[day.date] if day.region == "galveston" else None
+    initial_time = opening[0] if opening else "21:05:00"
     metadata = {
-        "id": "noaa-sf-bay-" + day.date.replace("-", ""), "title": "San Francisco Bay",
+        "id": prefix + "-" + day.date.replace("-", ""), "title": title,
         "source": {**SOURCE, "rawUrl": day.url, "rawSha256": day.sha256},
-        "extent": EXTENT, "start": day.date + "T00:00:00Z", "end": day.date + "T23:59:59Z",
-        "initial": day.date + "T21:05:00Z", "maxInterpolationGapSeconds": 300,
+        "extent": extent, "start": day.date + "T00:00:00Z", "end": day.date + "T23:59:59Z",
+        "initial": day.date + "T" + initial_time + "Z", "maxInterpolationGapSeconds": 300,
         "maxInterpolationSpeedKnots": 65, "coverageGaps": coverage_gaps, "stats": stats,
     }
+    if opening:
+        metadata["opening"] = {"label": "Bolivar Roads", "center": opening[1], "pair": opening[2]}
     compact = lambda v: json.dumps(v, ensure_ascii=True, separators=(",", ":"))
     js = RUNTIME.replace("__METADATA__", compact(metadata)).replace("__VESSELS__", "[\n    " + ",\n    ".join(map(compact, packed_vessels)) + "\n  ]")
     return js, stats
@@ -294,12 +315,13 @@ def build(day: Dataset) -> tuple[str, dict]:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--date", choices=list(DIGESTS), default=DEFAULT_DATE, help="UTC archive date to process.")
+    parser.add_argument("--region", choices=list(REGIONS), default="sf", help="Study region to extract.")
     inputs = parser.add_mutually_exclusive_group()
     inputs.add_argument("--archive", type=Path, help="Verify/extract the original NOAA daily ZIP.")
-    inputs.add_argument("--download", action="store_true", help="Fetch/verify the 329 MB original.")
+    inputs.add_argument("--download", action="store_true", help="Fetch and validate the nationwide daily ZIP.")
     parser.add_argument("--check", action="store_true", help="Compare regenerated JS against the shipped file.")
     args = parser.parse_args()
-    day = dataset(args.date)
+    day = dataset(args.date, args.region)
     if args.download:
         with tempfile.TemporaryDirectory() as folder:
             zip_path = Path(folder) / Path(day.member).with_suffix(".zip")

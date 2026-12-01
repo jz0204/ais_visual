@@ -45,6 +45,19 @@ function verify(archive) {
     }
   }
   const stats = archive.stats;
+  if (archive.opening) {
+    const second = (Date.parse(archive.initial) - Date.parse(archive.start)) / 1000;
+    for (const id of archive.opening.pair) {
+      const vessel = archive.vessels.find(item => item.id === id);
+      assert(vessel);
+      const i = vessel.points.findIndex(pt => pt[0] > second);
+      assert(i > 0);
+      const [t, lon, lat, sog, cog] = vessel.points[i - 1];
+      assert(second - t < 180 && vessel.points[i][0] - t <= archive.maxInterpolationGapSeconds);
+      assert(sog >= 3 && cog !== null);
+      assert(Math.abs(archive.opening.center[0] - lon) < 0.15 && Math.abs(archive.opening.center[1] - lat) < 0.1);
+    }
+  }
   assert.equal(ids.size, stats.vesselCount);
   assert.equal(reports, stats.reportCount);
   assert.equal(stats.sourceRows, reports + stats.duplicateRows + stats.conflictingRows);
@@ -59,7 +72,9 @@ function verify(archive) {
   console.log(`${archive.start.slice(0, 10)}: verified every field in ${reports} reports on ${ids.size} vessels.`);
 }
 
-for (const file of ['archive-fleet.js', 'archive-fleet-2023-06-16.js', 'archive-fleet-2023-06-17.js']) {
+const files = ['archive-fleet.js', 'archive-fleet-2023-06-16.js', 'archive-fleet-2023-06-17.js',
+  'archive-fleet-galveston-15.js', 'archive-fleet-galveston-16.js', 'archive-fleet-galveston-17.js'];
+for (const file of files) {
   require('../dist/' + file);
   verify(globalThis.CR_ARCHIVE);
 }

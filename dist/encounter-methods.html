@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#102b35">
+  <meta name="description" content="How the Crossing Room traffic atlas compares straight and turning AIS forecasts, screens pairs of vessels, and checks their predicted separation against archived reports.">
+  <title>How close will these ships pass? · Crossing Room</title>
+  <link rel="icon" href="./mark.svg">
+  <style>
+    @font-face { font-family: "DM Sans"; src: url("./fonts/dm-sans.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+    @font-face { font-family: "Instrument Serif"; src: url("./fonts/instrument-serif.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+    @font-face { font-family: "IBM Plex Mono"; src: url("./fonts/plex-mono.woff2") format("woff2"); font-display: swap; }
+    :root {
+      color-scheme: light;
+      --navy: #102b35;
+      --ink: #152f34;
+      --text: #2b4044;
+      --muted: #526662;
+      --teal: #086856;
+      --paper: #fbfbf6;
+      --wash: #eef3eb;
+      --rule: #c6d3ca;
+      --serif: "Instrument Serif", Georgia, serif;
+      --sans: "DM Sans", system-ui, sans-serif;
+      --mono: "IBM Plex Mono", ui-monospace, monospace;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; color: var(--text); background: var(--paper); font: 1.03rem/1.62 var(--sans); }
+    a { color: var(--teal); text-underline-offset: .19em; text-decoration-thickness: 1px; }
+    a:hover { text-decoration-thickness: 2px; }
+    a:focus-visible { outline: .18rem solid #c07424; outline-offset: .18rem; }
+    .wrap { width: min(69rem, calc(100% - 3.5rem)); margin-inline: auto; }
+    .skip { position: absolute; z-index: 1; top: -6rem; left: 1rem; padding: .5rem .9rem; background: white; }
+    .skip:focus { top: .4rem; }
+    .top { background: var(--navy); color: #f2f9f3; }
+    .top .wrap { min-height: 4.2rem; display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+    .brand { display: inline-flex; align-items: center; gap: .6rem; font-weight: 700; font-size: 1.18rem; letter-spacing: -.035em; }
+    .top a { color: inherit; text-decoration: none; }
+    .back { padding: .48rem .8rem; border: 1px solid #577273; border-radius: .4rem; font-size: .86rem; font-weight: 600; }
+    .back:hover { background: #24444b; }
+    .mast { padding: clamp(2.5rem, 8vw, 5.5rem) 0 2.5rem; border-bottom: 1px solid var(--rule); }
+    .kicker, .aside-title { margin: 0; color: var(--teal); font: 400 .73rem/1.4 var(--mono); text-transform: uppercase; letter-spacing: .11em; }
+    h1, h2 { color: var(--ink); font-family: var(--serif); font-weight: 400; }
+    h1 { margin: .62rem 0 1rem; font-size: clamp(3rem, 7.4vw, 6.45rem); line-height: 1; letter-spacing: -.042em; }
+    .lead { max-width: 47rem; margin: 0; font-size: clamp(1.12rem, 2.15vw, 1.42rem); line-height: 1.48; }
+    .article { display: grid; grid-template-columns: 11rem minmax(0, 45rem); gap: clamp(2rem, 6vw, 6rem); padding-block: 2.5rem 4rem; }
+    .toc { align-self: start; }
+    .toc ul { margin: .75rem 0 0; padding: 0; list-style: none; }
+    .toc li { margin: .42rem 0; }
+    .toc a { color: var(--muted); font-size: .9rem; }
+    article { min-width: 0; }
+    article > section + section { margin-top: 2.6rem; padding-top: 2rem; border-top: 1px solid var(--rule); }
+    section { scroll-margin-top: 1rem; }
+    h2 { margin: 0 0 .7rem; font-size: clamp(2rem, 3.75vw, 3rem); line-height: 1.06; letter-spacing: -.025em; }
+    h3 { margin: 0 0 .4rem; color: var(--ink); font-size: 1.08rem; line-height: 1.3; }
+    p { margin: .7rem 0 0; }
+    .metrics { padding: .85rem 1.1rem; border-left: .2rem solid #338473; background: var(--wash); }
+    .models { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem; margin-top: 1rem; }
+    .models > div { padding-top: .8rem; border-top: 2px solid #9db5aa; }
+    .models p { margin: 0; }
+    #validation { overflow-x: auto; }
+    #validation:empty { display: none; }
+    #validation table { width: 100%; border-collapse: collapse; margin: 1rem 0; font-size: .88rem; font-variant-numeric: tabular-nums; }
+    #validation th, #validation td { border-bottom: 1px solid var(--rule); padding: .5rem .58rem; text-align: start; vertical-align: top; }
+    #validation thead { background: var(--wash); }
+    .foot { display: flex; align-items: center; border-top: 1px solid var(--rule); padding-block: 1.2rem 2rem; }
+    .foot a { font-weight: 650; }
+    @media (max-width: 48rem) {
+      .wrap { width: min(100% - 2.2rem, 42rem); }
+      .article { grid-template-columns: minmax(0, 1fr); gap: 1.75rem; padding-block: 1.35rem 2.8rem; }
+      .toc ul { display: flex; flex-wrap: wrap; gap: .3rem 1.1rem; margin-top: .4rem; }
+      .toc li { margin: 0; }
+    }
+    @media (max-width: 34rem) {
+      .models { grid-template-columns: minmax(0, 1fr); gap: .8rem; }
+      .brand { gap: .4rem; font-size: 1.05rem; }
+      .brand img { width: 27px; height: 27px; }
+      .back { font-size: .8rem; padding: .4rem .55rem; }
+    }
+    @media print {
+      @page { margin: 16mm; }
+      body { color: #182a2a; background: white; font-size: 10pt; }
+      .top, .toc, .skip, .foot { display: none; }
+      .wrap { width: 100%; }
+      .article { display: block; padding: 1rem 0; }
+      .mast { padding: 0 0 1rem; }
+      .lead { font-size: 12pt; }
+      h1 { font-size: 34pt; }
+      h2 { font-size: 23pt; }
+      h2, h3 { break-after: avoid; }
+      article > section + section { margin-top: 1.2rem; padding-top: 1rem; }
+      #validation { overflow: visible; }
+      .models > div, tr { break-inside: avoid; }
+      .models { gap: 1rem; }
+      a { color: #064e42; }
+    }
+  </style>
+  <script defer src="watch-benchmark.js"></script>
+  <script defer src="watch-results.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to methods</a>
+  <header class="top">
+    <div class="wrap">
+      <a class="brand" href="./" aria-label="Crossing Room traffic atlas"><img src="./mark.svg" width="33" height="33" alt="">Crossing Room</a>
+      <a class="back" href="./index.html?archive=galveston&amp;watch=1">← Galveston watch</a>
+    </div>
+  </header>
+  <main id="main">
+    <header class="mast">
+      <div class="wrap">
+        <p class="kicker">Fleet encounter methods</p>
+        <h1>How close will these ships pass?</h1>
+        <p class="lead">At a harbor bend, a straight projection can put two ships on a crossing course. If one is already turning, the picture can change. The fleet watch compares both forecasts and uses later AIS reports to check how close the ships actually came.</p>
+      </div>
+    </header>
+    <div class="wrap article">
+      <nav class="toc" aria-label="On this page">
+        <p class="aside-title">On this page</p>
+        <ul>
+          <li><a href="#forecasts">Two forecasts</a></li>
+          <li><a href="#encounters">Reading a near pass</a></li>
+          <li><a href="#evaluation">Archive backtest</a></li>
+          <li><a href="#validation">Held-out results</a></li>
+          <li><a href="#rule-seven">Rule 7</a></li>
+        </ul>
+      </nav>
+      <article>
+        <section id="forecasts">
+          <h2>Two forecasts from one moment</h2>
+          <p>Each forecast starts with the position, speed over ground and course available for each vessel at the chosen time. The last AIS position must be within 120 seconds of that time. The watch compares ships in pairs across the fleet over a common window, ten minutes by default.</p>
+          <div class="models">
+            <div>
+              <h3>Straight course</h3>
+              <p>Both ships hold their course and speed. The closest point of approach (CPA) occurs when the distance between their simultaneous projected positions reaches its minimum within the window.</p>
+            </div>
+            <div>
+              <h3>Continuing turn</h3>
+              <p>At least three recent reports with a consistent change in course can support a turn estimate. The ship keeps its speed, follows the estimated turn for up to 90 seconds from its last fix, then continues straight along the tangent. A ship without a supported turn follows the straight forecast.</p>
+            </div>
+          </div>
+          <p class="metrics"><strong>DCPA</strong> is the minimum predicted distance between AIS reference positions, in nautical miles. <strong>TCPA</strong> is the time from the forecast origin to that minimum. A minimum at the end of the window leaves open how close the vessels might come afterward.</p>
+          <p>Sang and colleagues published an AIS-based CPA calculation that incorporates both change of speed and rate of turn. They examined it in a real collision scenario. The atlas uses a simpler constant-speed model. Its turn duration, report-age limit and forecast horizon are engineering choices that the archive can test. <a href="https://doi.org/10.1017/S0373463316000229">Sang et al., 2016</a></p>
+        </section>
+        <section id="encounters">
+          <h2>Reading a near pass</h2>
+          <p>A pair inside the watch’s distance setting merits a closer look at its tracks. AIS positions refer to points on the ships. A long tow can extend far beyond its transmitter. Two ferries in parallel lanes can stay close for several minutes. Hull dimensions, encounter angle and local traffic practice affect the meaning of the same displayed distance.</p>
+          <p>Hansen and colleagues used four years of southern Danish AIS to estimate the space ships typically kept around them in open water. Szlapczynski and Szlapczynska modeled entry into and time spent inside a ship’s protective domain. These studies explain why one circular distance threshold cannot establish safe clearance across ship types and waterways. <a href="https://doi.org/10.1017/S0373463313000489">Hansen et al., 2013</a> · <a href="https://doi.org/10.1016/j.ress.2021.107766">Szlapczynski &amp; Szlapczynska, 2021</a></p>
+          <p>Vestre and colleagues screened 13 days of Norwegian AIS for candidate encounters, then examined when and how vessels maneuvered. A Galveston watch flag likewise identifies a pair for inspection. Calling it a near collision would require evidence about the circumstances and the actions of those on board. <a href="https://doi.org/10.1017/S0373463321000357">Vestre et al., 2021</a></p>
+        </section>
+        <section id="evaluation">
+          <h2>Checking against the archive</h2>
+          <p>The backtest uses June 17, 2023 in Galveston and San Francisco. Every 30 minutes it takes a snapshot of underway vessels within two nautical miles of one another. Both forecasts see the same reports available at that instant. Reports from the following ten minutes are reserved for scoring.</p>
+          <p>Later fixes let us reconstruct the separation between ships where both tracks have coverage. The comparison asks which forecast came closer to that reconstructed minimum. A gap can conceal a turn or the closest instant. Similar courses and speeds can also make the time of minimum sensitive to small position errors.</p>
+          <p>A bend that continues and a bend that straightens make different tests. Results from one held-out day characterize those sampled encounters. Testing transfer to another port or season calls for fresh voyages, with settings fixed before examining those tracks.</p>
+        </section>
+        <section id="validation" aria-label="Held-out fleet replay results"></section>
+        <section id="rule-seven">
+          <h2>What Rule 7 asks of a navigator</h2>
+          <p>Rule 7 requires a vessel to assess collision risk using all available means appropriate to the circumstances, use operational radar properly when fitted, and treat doubt as risk. It cautions against conclusions from scant information. The rule also recognizes that a changing bearing can still accompany danger at close range or near a large vessel or tow. <a href="https://www.navcen.uscg.gov/sites/default/files/pdf/navRules/Handbook/NavRules_Handbook_Corrected_08_08_2024.pdf#page=24">USCG Navigation Rules Handbook, Rule 7</a> · <a href="https://www.imo.org/en/about/conventions/pages/colreg.aspx">IMO COLREG overview</a></p>
+          <p>The turn estimate describes the ship’s track over the ground. Current, low speed and irregular reports can all affect it. The watch cannot see bridge intent, visual bearings, radar-only traffic or how a crew would respond to a proposed maneuver. Its forecasts support historical analysis and carry no navigational clearance or give-way determination.</p>
+        </section>
+      </article>
+    </div>
+  </main>
+  <footer class="foot wrap"><a href="./index.html?archive=galveston&amp;watch=1">Explore the Galveston encounter watch</a></footer>
+</body>
+</html>

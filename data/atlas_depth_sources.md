@@ -24,7 +24,7 @@ Colors and values describe depths below the specified reference surface. Estimat
 
 ## Offline use
 
-Load `dist/atlas-depth.js` as a classic script. Each `CR_DEPTH.regions` entry contains its image paths, WGS 84 bounds in west/south/east/north order, dimensions, contour levels, datum, source record and license. The latitude of each raster row follows Web Mercator. Place the upper left corner at west/north and the lower right at east/south. Draw the Baltic overview first and the Helsinki detail over it.
+Load `dist/atlas-depth.js` as a classic script. Each `CR_DEPTH.regions` entry contains its image paths, WGS 84 bounds in west/south/east/north order, dimensions, contour levels, datum, source record and license. The `image` and `dayImage` PNGs apply different colors to the same wet cells, contour geometry and shaded relief. The shared `valueImage` supplies the probe for both. The latitude of each raster row follows Web Mercator. Place the upper left corner at west/north and the lower right at east/south. Draw the Baltic overview first and the Helsinki detail over it.
 
 The probe PNG uses opaque red and green channel bytes to store a positive integer. An alpha or packed value of zero means no depth sample. Given a point inside the region, read the original pixel without image smoothing. Use the finest covering raster and retain its land mask when sampling inside the Helsinki inset. The following formula uses latitude in radians for `M`.
 
@@ -40,6 +40,16 @@ Use the probe image’s own width and height. Check the pixel indices before rea
 
 ## Rebuild
 
-Run `python data/atlas_depth_build.py` to regenerate all six PNGs and the JavaScript manifest from the included regional model excerpts and `dist/coasts.js`. An offline build requires Python, NumPy, SciPy, Pillow and contourpy. The delivered assets were built with Python 3.12, NumPy 2.3.5, SciPy 1.17.0, Pillow 13.0.0 and contourpy 1.3.3.
+Run `python data/atlas_depth_build.py` to regenerate all nine bathymetry PNGs and the JavaScript manifest from the included regional model excerpts and `dist/coasts.js`. An offline build requires Python, NumPy, SciPy, Pillow and contourpy. The delivered assets were built with Python 3.12, NumPy 2.3.5, SciPy 1.17.0, Pillow 13.0.0 and contourpy 1.3.3.
 
 Run `python data/atlas_depth_build.py --refresh` to fetch the numeric subsets from NOAA OPeNDAP and EMODnet WCS. The builder caches versioned WCS responses under the system temporary directory. Use a fresh directory with `--cache DIRECTORY` to fetch them again. NOAA returns the exact DAP constraint `Band1[752:8:9184][4744:8:15656]`. The bounds, target dimensions and source grid strides are in `atlas_depth_build.py`.
+
+## Land relief
+
+`dist/atlas-terrain.js` exposes `CR_TERRAIN.regions`. Each land-only PNG has matching geographic bounds, actual pixel dimensions, source attribution and a Web Mercator projection. Composite it over the land fill with normal source-over blending. Neutral shadows and highlights encode illumination of actual terrain slopes. Open water, out-of-coverage cells and flat terrain are transparent.
+
+San Francisco uses the land elevations in NOAA’s 2010 coastal DEM, sampled every fourth posting (roughly 33 by 41 m) for the Bay, Marin Headlands and East Bay hills. The 2,048-pixel-wide display has about 43 m cells near its center. The EMODnet 2022 combined model supplies finite terrain throughout the Baltic and Helsinki study rectangles. Helsinki uses the finer existing extraction at roughly 125–150 m spacing. The Baltic overview is sampled about 0.7–1.1 km apart. These hillshades show relative slope and illumination.
+
+The generator reprojects the source elevations and calculates gradients using the ground spacing at each latitude. A primarily northwestern light at 41° and a secondary western light retain definition along ridges with different orientations. A small contribution from broader terrain gradients helps the shaded land read at regional scale. Vertical exaggeration is 1.85× in the Bay, 2.45× around Helsinki and 3.3× on the Baltic overview. A boundary taper softens the outer edge. The project shoreline clips the relief to land. Its regional GSHHG 2.3.7 outline (LGPL 3 or later), Finnish Ranta10 harbor shorelines (Syke and National Land Survey of Finland, CC BY 4.0), and Bay shoreline sources and permissions are documented with the map. [GSHHG release](https://doi.org/10.5281/zenodo.7007502) · [Finnish Ranta10 source](https://ckan.ymparisto.fi/dataset/ranta10-rantaviiva-1-10-000)
+
+Run `python data/atlas_terrain.py` to download the versioned numeric source grids, verify their SHA-256 digests and make all three land PNGs and their manifest. The WCS requests and cache are shared with the bathymetry builder. The combined source responses retain land elevations, while the compact seabed archives store a single dry code. The finer NOAA terrain request uses `Band1[752:4:9184][4744:4:15656]`. Use `--cache DIRECTORY` and `--noaa-dods PATH` to rebuild entirely from cached numeric responses.

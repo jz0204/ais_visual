@@ -1,7 +1,23 @@
 (() => {
   'use strict';
   const M=TrafficModel,baseSize=65536,rad=Math.PI/180;
-  const water='#193946',land='#253b40',shore='#62818a';
+  const palettes={
+    day:{
+      water:'#a8d2d7',land:'#eae9d9',shore:'#69928f',roads:['#c4bb9e','#cccaaf','#d5d3bf'],
+      bridge:'#697977',channel:'#528a8e',traffic:'#946f8a',grid:'#345c6b3b',gridText:'#4b6a76',
+      city:'#334f4c',place:'#475e57',waterName:'#376b79',aid:'#826a35',halo:'#e9eee3',waterHalo:'#bfdcda',
+      hull:'#193e48',paper:'#fffff3',label:'#183e47',labelHalo:'#e8f0e6',reticle:'#124d54',
+      pin:'#173f47',pinText:'#ffffef',prediction:'#a84d17',ruler:'#7e3a15',rulerHalo:'#f8e9bf'
+    },
+    night:{
+      water:'#183b49',land:'#293f42',shore:'#749390',roads:['#607168','#4d605a','#405450'],
+      bridge:'#a7bab3',channel:'#73a29e',traffic:'#bc95ac',grid:'#b0c7c333',gridText:'#8cafb5',
+      city:'#d3e2d7',place:'#b4c9bd',waterName:'#a1c8d5',aid:'#d3bf8d',halo:'#253d40',waterHalo:'#1b3948',
+      hull:'#102d36',paper:'#f2f5dd',label:'#d6e7e2',labelHalo:'#19343e',reticle:'#a2f2d1',
+      pin:'#deeecc',pinText:'#183b3b',prediction:'#f3c070',ruler:'#ffd38d',rulerHalo:'#2d403e'
+    }
+  };
+  const pulseDuration=1350;
   const overlap=(a,b)=>a[0]<=b[2]&&a[2]>=b[0]&&a[1]<=b[3]&&a[3]>=b[1];
   const inside=(b,x,y)=>x>=b[0]&&x<=b[2]&&y>=b[1]&&y<=b[3];
   function unit(lon,lat){
@@ -30,7 +46,14 @@
       this.el=document.getElementById(id);this.callbacks=callbacks;
       this.map=L.map(id,{zoomControl:false,attributionControl:false,minZoom:3,maxZoom:18,zoomSnap:.25,zoomDelta:.75,zoomAnimation:false,fadeAnimation:false,worldCopyJump:false,maxBounds:[[-84,-188],[84,188]],maxBoundsViscosity:.7});
       this.map.setView([37.815,-122.40],12);
-      this.base=freshCanvas(this.el,220);this.fleet=freshCanvas(this.el,460);
+      this.base=freshCanvas(this.el,220);
+      this.traces=freshCanvas(this.el,445);
+      this.fleet=freshCanvas(this.el,460);
+      this.style='day';this.colors=palettes.day;
+      this.arrivals=new Map();this.lastTraceDraw=-Infinity;this.traceTime=0;
+      this.tracesDirty=true;this.placeBoxes=[];this.labelWidths=new Map();this.pickAt=-Infinity;
+      this.reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      this.terrains=(globalThis.CR_TERRAIN?.regions||[]).map(r=>({...r}));
       this.layers={depth:true,labels:true,infrastructure:true,trails:true,names:true,vectors:false,density:false,grid:true,street:false};
       this.trailLength=30;this.paths=new WeakMap();this.street=null;this.marks=[];this.ruler=[];this.measure=false;this.hover=null;this.frames=[];this.selected=null;this.density=[];this.inspect=null;
       this.baseDirty=true;this.fleetDirty=true;this.depths=[];this.dataOptions={};
@@ -41,16 +64,58 @@
       this.map.on('mousemove',e=>this.pointer(e));
       this.el.addEventListener('mouseleave',()=>{this.hover=null;this.callbacks.hover?.(null);this.callbacks.coord?.(null);this.invalidate(false);});
       if(typeof ResizeObserver==='function')new ResizeObserver(()=>{this.map.invalidateSize();this.invalidate(true);}).observe(this.el);
-      document.fonts?.ready.then(()=>this.invalidate(true));
+      if(document.fonts){
+        Promise.all([document.fonts.ready,document.fonts.load?.('italic 25px "Instrument Serif"')]).then(()=>{
+          this.labelWidths.clear();this.invalidate(true);
+        }).catch(()=>this.invalidate(true));
+      }
     }
-    fit(bounds,maxZoom=15){
+    fit(bounds,maxZoom=15,travel=false){
       if(!bounds||!bounds.every(Number.isFinite))return;
       const pad=this.el.clientWidth<650?20:38;
-      this.map.fitBounds([[bounds[1],bounds[0]],[bounds[3],bounds[2]]],{padding:[pad,pad],maxZoom,animate:false});
+      const ll=L.latLngBounds([bounds[1],bounds[0]],[bounds[3],bounds[2]]);
+      const options={padding:[pad,pad],maxZoom,animate:false};
+      if(travel&&this.canTravel(ll.getCenter()))this.map.flyToBounds(ll,{...options,animate:true,duration:.55});
+      else this.map.fitBounds(ll,options);
       this.invalidate(true);
     }
-    focus(f,z){this.map.setView([f.lat,f.lon],z??this.map.getZoom(),{animate:false});}
-    setFrames(frames,time,options,selected){this.frames=frames;this.time=time;this.dataOptions=options;this.selected=selected;this.invalidate(false);}
+    canTravel(point){
+      return !this.reduced&&this.map.getBounds().pad(1).contains(point);
+    }
+    focus(f,z,travel=false){
+      const point=[f.lat,f.lon],zoom=z??this.map.getZoom();
+      if(travel&&this.canTravel(point)&&Math.abs(zoom-this.map.getZoom())<=3){
+        this.map.flyTo(point,zoom,{animate:true,duration:.46});
+      }else this.map.setView(point,zoom,{animate:false});
+    }
+    follow(f){
+      const pt=this.map.latLngToContainerPoint([f.lat,f.lon]),size=this.map.getSize();
+      if(Math.hypot(pt.x-size.x/2,pt.y-size.y/2)>Math.max(34,Math.min(size.x,size.y)*.12)){
+        if(this.lastFollow&&performance.now()-this.lastFollow<650)return;
+        this.lastFollow=performance.now();
+        this.map.panTo([f.lat,f.lon],{animate:!this.reduced,duration:.35});
+      }
+    }
+    setStyle(style){
+      if(!palettes[style])return;
+      this.style=style;this.colors=palettes[style];this.invalidate(true);
+    }
+    vesselColor(group){const type=M.byId[group];return this.style==='day'||this.layers.street?type.dayColor:type.color;}
+    setFrames(frames,time,options,selected,animationTime){
+      if(this.selected!==selected)this.pickAt=performance.now();
+      this.frames=frames;this.time=time;this.dataOptions=options;this.selected=selected;
+      if(!Number.isFinite(animationTime)){this.tracesDirty=true;this.invalidate(false);return;}
+      if(animationTime-this.lastTraceDraw>=145||time<this.traceTime)this.tracesDirty=true;
+      this.fleetDirty=true;
+      if(this.raf){cancelAnimationFrame(this.raf);this.raf=null;}
+      this.draw(animationTime);
+    }
+    markReports(ids){
+      this.arrivals.clear();
+      if(this.reduced||document.hidden||!ids?.length)return;
+      const timestamp=performance.now();for(const id of ids)this.arrivals.set(id,timestamp);
+      this.invalidate(false);
+    }
     setDensity(data){this.density=data||[];this.invalidate(true);}
     setLayer(key,on){
       this.layers[key]=on;
@@ -64,9 +129,9 @@
       this.invalidate(true);
     }
     invalidate(base){
-      this.baseDirty||=base;this.fleetDirty=true;
+      this.baseDirty||=base;this.tracesDirty||=base;this.fleetDirty=true;
       if(this.raf)return;
-      this.raf=requestAnimationFrame(()=>{this.raf=null;this.draw();});
+      this.raf=requestAnimationFrame(timestamp=>{this.raf=null;this.draw(timestamp);});
     }
     transform(){
       const center=this.map.getCenter(),[cx,cy]=unit(center.lng,center.lat);
@@ -74,33 +139,54 @@
       return {w,h,scale,z,cx,cy,ox:w/2-cx*scale,oy:h/2-cy*scale,geo:[b.getWest(),b.getSouth(),b.getEast(),b.getNorth()]};
     }
     project(lon,lat){const [x,y]=unit(lon,lat),v=this.view;return [v.ox+x*v.scale,v.oy+y*v.scale];}
+    projectTraffic(lon,lat){
+      const point=this.project(lon,lat);
+      point[0]+=Math.round((this.view.w/2-point[0])/this.view.scale)*this.view.scale;
+      return point;
+    }
     inView(f){return this.map.getBounds().contains([f.lat,f.lon]);}
     setup(layer){
       const {w,h}=this.view,dpr=Math.min(window.devicePixelRatio||1,2),c=layer.canvas;
       if(c.width!==Math.round(w*dpr)||c.height!==Math.round(h*dpr)){c.width=Math.round(w*dpr);c.height=Math.round(h*dpr);c.style.width=w+'px';c.style.height=h+'px';}
       const ctx=layer.ctx;ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);return ctx;
     }
-    draw(){
+    draw(timestamp=performance.now()){
       this.view=this.transform();
       if(!this.view.w||!this.view.h)return;
       if(this.baseDirty){this.drawBase(this.setup(this.base));this.baseDirty=false;}
-      if(this.fleetDirty){this.drawFleet(this.setup(this.fleet));this.fleetDirty=false;}
+      if(this.tracesDirty){
+        this.traceTime=this.time;this.lastTraceDraw=timestamp;this.drawTraces(this.setup(this.traces));
+        this.tracesDirty=false;
+      }
+      if(this.fleetDirty){
+        this.fleetDirty=false;
+        const active=this.drawFleet(this.setup(this.fleet),timestamp);
+        if(active&&!this.reduced&&!document.hidden)this.invalidate(false);
+      }
     }
     rect(ctx,bounds){const p=this.project(bounds[0],bounds[3]),q=this.project(bounds[2],bounds[1]);ctx.rect(p[0],p[1],q[0]-p[0],q[1]-p[1]);}
     exclude(ctx,boxes){
       for(const box of boxes){ctx.beginPath();ctx.rect(-2,-2,this.view.w+4,this.view.h+4);this.rect(ctx,box);ctx.clip('evenodd');}
     }
-    land(ctx,object,color=land){
+    land(ctx,object){
       if(!object?.polygons?.length)return;
       let path=this.paths.get(object);
       if(!path){path=polygonPath(object.polygons);this.paths.set(object,path);}
       const {ox,oy,scale}=this.view,f=scale/baseSize;
-      ctx.save();ctx.translate(ox,oy);ctx.scale(f,f);ctx.fillStyle=color;ctx.fill(path,'evenodd');
-      ctx.strokeStyle=shore;ctx.lineWidth=.75/f;ctx.stroke(path);ctx.restore();
+      ctx.save();ctx.translate(ox,oy);ctx.scale(f,f);ctx.fillStyle=this.colors.land;ctx.fill(path,'evenodd');
+      ctx.strokeStyle=this.colors.shore;ctx.lineWidth=.75/f;ctx.stroke(path);ctx.restore();
     }
-    loadDepth(reg){
-      if(reg.pic)return;
-      reg.pic=new Image();reg.pic.onload=()=>this.invalidate(true);reg.pic.src=reg.image;
+    raster(ctx,reg,file){
+      if(!file)return;
+      reg.images??=new Map();
+      let picture=reg.images.get(file);
+      if(!picture){
+        picture=new Image();picture.onload=()=>this.invalidate(true);
+        reg.images.set(file,picture);picture.src=file;
+      }
+      if(!picture.complete||!picture.naturalWidth)return;
+      const nw=this.project(reg.bounds[0],reg.bounds[3]),se=this.project(reg.bounds[2],reg.bounds[1]);
+      ctx.drawImage(picture,nw[0],nw[1],se[0]-nw[0],se[1]-nw[1]);
     }
     depthAt(lon,lat){
       if(!this.layers.depth||this.layers.street)return null;
@@ -125,43 +211,73 @@
       return null;
     }
     drawBase(ctx){
-      const {w,h,geo,z}=this.view;ctx.fillStyle=water;ctx.fillRect(0,0,w,h);
+      const {w,h,geo,z}=this.view,p=this.colors;
+      ctx.fillStyle=p.water;ctx.fillRect(0,0,w,h);
       if(this.layers.depth)for(const reg of this.depths){
-        if(!overlap(geo,reg.bounds))continue;
-        this.loadDepth(reg);if(!reg.pic.complete||!reg.pic.naturalWidth)continue;
-        const a=this.project(reg.bounds[0],reg.bounds[3]),b=this.project(reg.bounds[2],reg.bounds[1]);ctx.drawImage(reg.pic,a[0],a[1],b[0]-a[0],b[1]-a[1]);
+        if(overlap(geo,reg.bounds))this.raster(ctx,reg,this.style==='day'?(reg.dayImage||reg.image):reg.image);
       }
       const regions=(globalThis.ATLAS_GEOGRAPHY?.regions||[]).filter(r=>overlap(geo,r.bounds)),sf=globalThis.CHART_GEOGRAPHY,hasSF=sf&&overlap(geo,sf.bounds)&&z>=8;
       ctx.save();this.exclude(ctx,regions.map(r=>r.bounds));this.land(ctx,globalThis.CR_WORLD);ctx.restore();
       for(const r of regions){ctx.save();ctx.beginPath();this.rect(ctx,r.bounds);ctx.clip();if(hasSF&&r.id==='california')this.exclude(ctx,[sf.bounds]);
         const level=z>=7?'coastal':'overview';for(const chunk of r.land)if(chunk.scale===level&&overlap(geo,chunk.bounds))this.land(ctx,chunk);ctx.restore();}
       if(hasSF){ctx.save();ctx.beginPath();this.rect(ctx,sf.bounds);ctx.clip();this.land(ctx,sf);ctx.restore();}
-      const roads=globalThis.CR_ROADS;
-      if(roads&&z>=9&&overlap(geo,roads.bounds)){
-        ctx.save();ctx.lineCap='round';
-        for(const line of roads.lines){if(!overlap(geo,line.bounds)||z<({1:9,2:10.25,3:11.5}[line.rank]||12.5))continue;
-          this.line(ctx,line.coordinates,line.rank===1?'#4c5d5d':line.rank===2?'#405252':'#354b4d',line.rank===1?1.25:.7);}
-        ctx.restore();
+      if(this.layers.terrain!==false){
+        const inset=this.terrains.find(reg=>reg.id==='helsinki');
+        for(const reg of this.terrains){
+          if(!overlap(geo,reg.bounds))continue;
+          ctx.save();
+          if(reg.id==='baltic'&&inset?.images?.get(inset.image)?.naturalWidth)this.exclude(ctx,[inset.bounds]);
+          this.raster(ctx,reg,reg.image);ctx.restore();
+        }
       }
+      this.drawRoads(ctx);
       if(this.layers.grid)this.grid(ctx);
       if(this.layers.density)this.drawDensity(ctx);
       if(this.layers.infrastructure&&z>=9)for(const r of regions)for(const l of r.lines){
         if(l.bounds&&!overlap(l.bounds,geo))continue;
         ctx.setLineDash(l.kind==='traffic'?[6,6]:l.kind==='channel'?[3,5]:[]);
-        this.line(ctx,l.coordinates,l.kind==='bridge'?'#9aaba7':l.kind==='channel'?'#649193':'#a18c9a',l.kind==='bridge'?1.45:.95);
+        this.line(ctx,l.coordinates,l.kind==='bridge'?p.bridge:l.kind==='channel'?p.channel:p.traffic,l.kind==='bridge'?1.45:.95);
       }ctx.setLineDash([]);
-      if(this.layers.labels)this.labels(ctx,regions,hasSF?sf:null);
+      this.placeBoxes=[];if(this.layers.labels)this.labels(ctx,regions,hasSF?sf:null);
       this.callbacks.scale?.(this.view.scale/Math.max(.01,Math.cos(this.map.getCenter().lat*rad))*1852/40075017);
     }
-    line(ctx,coords,color,width){
+    drawRoads(ctx){
+      const roads=globalThis.CR_ROADS,{geo,z,ox,oy,scale}=this.view;
+      if(!roads||z<9||!overlap(geo,roads.bounds))return;
+      if(!this.roadPaths){
+        this.roadPaths=[new Path2D(),new Path2D(),new Path2D()];
+        for(const road of roads.lines){
+          const path=this.roadPaths[road.rank-1];let first=true;
+          for(const p of road.coordinates){
+            const [x,y]=unit(p[0],p[1]);
+            if(first)path.moveTo(x*baseSize,y*baseSize);else path.lineTo(x*baseSize,y*baseSize);
+            first=false;
+          }
+        }
+      }
+      const f=scale/baseSize;
+      ctx.save();ctx.translate(ox,oy);ctx.scale(f,f);ctx.lineCap='round';ctx.lineJoin='round';
+      for(let i=2;i>=0;i--){
+        if(z<[9,10.25,11.5][i])continue;
+        ctx.strokeStyle=this.colors.roads[i];ctx.lineWidth=[1.25,.9,.65][i]/f;ctx.stroke(this.roadPaths[i]);
+      }
+      ctx.restore();
+    }
+    line(ctx,coords,color,width,wrap=false){
       if(!Array.isArray(coords)||coords.length<2)return;
-      ctx.beginPath();coords.forEach((p,i)=>{const [x,y]=this.project(p[0],p[1]);if(i)ctx.lineTo(x,y);else ctx.moveTo(x,y);});ctx.strokeStyle=color;ctx.lineWidth=width;ctx.stroke();
+      ctx.beginPath();let lastX=null;
+      for(const p of coords){
+        const [x,y]=wrap?this.projectTraffic(p[0],p[1]):this.project(p[0],p[1]);
+        if(lastX==null||(wrap&&Math.abs(x-lastX)>this.view.scale/2))ctx.moveTo(x,y);else ctx.lineTo(x,y);
+        lastX=x;
+      }
+      ctx.strokeStyle=color;ctx.lineWidth=width;ctx.stroke();
     }
     grid(ctx){
       const {geo,w,h}=this.view;
       const steps=[1/120,1/60,1/30,1/12,1/6,.25,.5,1,2,5,10,20,45];
       const step=steps.find(v=>v*this.view.scale/360>=115)||45;
-      ctx.save();ctx.beginPath();ctx.strokeStyle='#abc1bc24';ctx.lineWidth=.7;ctx.setLineDash([2,5]);ctx.fillStyle='#a4babb9e';ctx.font='9px "IBM Plex Mono",monospace';ctx.textAlign='left';
+      ctx.save();ctx.beginPath();ctx.strokeStyle=this.colors.grid;ctx.lineWidth=.7;ctx.setLineDash([2,5]);ctx.fillStyle=this.colors.gridText;ctx.font='9px "IBM Plex Mono",monospace';ctx.textAlign='left';
       for(let x=Math.ceil(geo[0]/step)*step;x<geo[2];x+=step){const [px]=this.project(x,0);ctx.moveTo(px,0);ctx.lineTo(px,h);ctx.fillText(M.coordinate(x,false,0),px+4,12);}
       for(let y=Math.ceil(geo[1]/step)*step;y<geo[3];y+=step){const [,py]=this.project(0,y);ctx.moveTo(0,py);ctx.lineTo(w,py);if(py>18&&py<h-28)ctx.fillText(M.coordinate(y,true,0),5,py-3);}
       ctx.stroke();ctx.restore();
@@ -181,63 +297,176 @@
         if(z<(rank===1?4.5:rank===2?7.5:rank===3?9.5:11.25))continue;
         if(aid&&z<13)continue;
         const [x,y]=this.project(l.lon,l.lat),name=city&&rank===1?l.name.toLocaleUpperCase():l.name;
-        const size=city?(rank===1?15:12):waterName?(rank===1?17:12):aid?10:11;
-        ctx.font=(waterName?'italic ':city?'600 ':'500 ')+size+'px '+(waterName?'Georgia,serif':'"DM Sans",sans-serif');
+        const size=city?(rank===1?16:13):waterName?(rank===1?25:18):aid?10:12;
+        ctx.font=(waterName?'italic ':city?'600 ':'500 ')+size+'px '+(waterName?'"Instrument Serif",Georgia,serif':'"DM Sans",sans-serif');
+        ctx.letterSpacing=city&&rank===1?'1px':'0px';
         const hw=ctx.measureText(name).width/2+5,rect=[x-hw,y-size-3,x+hw,y+4];
         if(x<-hw||x>w+hw||y<-5||y>h+12||boxes.some(b=>overlap(b,rect)))continue;
         boxes.push(rect);seen.add(l.name);
-        if(['port','aid','landmark','island'].includes(l.kind)){ctx.beginPath();ctx.arc(x,y+4,aid?1.8:1.4,0,Math.PI*2);ctx.fillStyle=aid?'#b8aa76':'#96b3b4';ctx.fill();}
-        drawName(ctx,name,x,y,{font:ctx.font,color:waterName?'#93b6c1':city?'#c0d1cd':aid?'#c1b995':'#adc0be',width:waterName?2.5:3});
+        if(['port','aid','landmark','island'].includes(l.kind)){
+          ctx.beginPath();ctx.arc(x,y+4,aid?1.8:1.4,0,Math.PI*2);ctx.fillStyle=aid?this.colors.aid:this.colors.place;ctx.fill();
+        }
+        drawName(ctx,name,x,y,{font:ctx.font,color:waterName?this.colors.waterName:city?this.colors.city:aid?this.colors.aid:this.colors.place,
+          halo:waterName?this.colors.waterHalo:this.colors.halo,width:waterName?2.8:3.4});
+      }
+      ctx.letterSpacing='0px';this.placeBoxes=boxes;
+    }
+    drawTraces(ctx){
+      if(!this.layers.trails||!this.time)return;
+      const span=this.trailLength*60,{w,h}=this.view;
+      ctx.lineCap='round';ctx.lineJoin='round';
+      for(const f of this.frames){
+        const [x,y]=this.projectTraffic(f.lon,f.lat),focus=f.id===this.selected;
+        if(!focus&&(x< -150||x>w+150||y< -150||y>h+150))continue;
+        const color=this.vesselColor(f.group);
+        ctx.strokeStyle=color;
+        for(const run of M.trail(f,this.time,this.trailLength,this.dataOptions)){
+          let prior=this.projectTraffic(run[0][0],run[0][1]),band=-1;
+          if(run.length===2&&Math.abs(run[1][1]-run[0][1])+Math.abs(run[1][0]-run[0][0])<.000001)continue;
+          const paint=()=>{
+            if(band<0)return;
+            ctx.globalAlpha=(focus?.37:.13)+(focus?.62:.64)*band/4;
+            ctx.lineWidth=(focus?1.75:.7)+(focus?1.35:.95)*band/4;
+            ctx.stroke();
+          };
+          for(let j=1;j<run.length;j++){
+            const point=run[j],at=this.projectTraffic(point[0],point[1]);
+            const next=M.clamp(Math.floor(5*(1-(this.time-(run[j-1][2]+point[2])/2)/span)),0,4);
+            if(band!==next){paint();band=next;ctx.beginPath();ctx.moveTo(prior[0],prior[1]);}
+            if(Math.abs(at[0]-prior[0])>this.view.scale/2)ctx.moveTo(at[0],at[1]);else ctx.lineTo(at[0],at[1]);
+            prior=at;
+          }
+          paint();
+        }
+      }
+      ctx.globalAlpha=1;
+    }
+    drawRecentTrace(ctx,f){
+      const elapsed=this.time-this.traceTime;
+      if(!this.layers.trails||elapsed<=.001||!(f.sog>=.5||f.id===this.selected))return;
+      const color=this.vesselColor(f.group);
+      ctx.globalAlpha=f.id===this.selected?.95:.78;
+      for(const run of M.trail(f,this.time,Math.min(this.trailLength,elapsed/60),this.dataOptions)){
+        this.line(ctx,run,color,f.id===this.selected?3:1.65,true);
+      }
+      ctx.globalAlpha=1;
+    }
+    ship(ctx,m,p){
+      const {x,y,len,beam,f,focus}=m,color=this.vesselColor(f.group);
+      const known=f.drawCourse!=null;
+      ctx.save();ctx.translate(x,y);ctx.rotate((f.drawCourse||0)*rad);
+      if(f.kind==='Last report'&&f.age>300)ctx.globalAlpha=.6;
+      ctx.beginPath();
+      if(!known){
+        ctx.moveTo(0,-len*.42);ctx.lineTo(len*.36,0);ctx.lineTo(0,len*.42);ctx.lineTo(-len*.36,0);
+      }else{
+        const bow=-len*.58,stern=len*.42,half=beam*.5;
+        ctx.moveTo(0,bow);
+        ctx.quadraticCurveTo(half*.68,bow+len*.12,half,bow+len*.4);
+        ctx.lineTo(half*.93,stern-len*.04);ctx.lineTo(half*.7,stern);
+        ctx.lineTo(-half*.7,stern);ctx.lineTo(-half*.93,stern-len*.04);ctx.lineTo(-half,bow+len*.4);
+        ctx.quadraticCurveTo(-half*.68,bow+len*.12,0,bow);
+      }
+      ctx.closePath();ctx.lineJoin='round';
+      if(focus||f.sog>=1||len>=14){
+        ctx.strokeStyle=p.paper;ctx.lineWidth=focus?3.6:2.4;ctx.stroke();
+      }
+      ctx.fillStyle=color;ctx.fill();ctx.strokeStyle=p.hull;ctx.lineWidth=len>=20?1.15:.8;ctx.stroke();
+      if(known&&len>=15){
+        ctx.lineCap='round';ctx.strokeStyle=p.paper;ctx.lineWidth=M.clamp(beam*.13,.9,2.8);
+        ctx.beginPath();ctx.moveTo(-beam*.24,len*.13);ctx.lineTo(beam*.24,len*.13);ctx.stroke();
+        if(len>28){ctx.strokeStyle=p.hull;ctx.globalAlpha=.55;ctx.lineWidth=M.clamp(beam*.07,.85,2);
+          ctx.beginPath();ctx.moveTo(0,-len*.36);ctx.lineTo(0,len*.005);ctx.stroke();}
+      }
+      ctx.restore();
+    }
+    ring(ctx,x,y,radius,color,alpha){
+      ctx.globalAlpha=alpha;ctx.strokeStyle=color;ctx.lineWidth=1.45;
+      ctx.beginPath();ctx.arc(x,y,radius,0,Math.PI*2);ctx.stroke();ctx.globalAlpha=1;
+    }
+    fleetLabels(ctx,labels,p){
+      const boxes=this.layers.street?[]:this.placeBoxes.slice();
+      labels.sort((a,b)=>Number(b.focus)-Number(a.focus)||Number(b.f.id===this.hover)-Number(a.f.id===this.hover)||(b.f.sog||0)-(a.f.sog||0));
+      for(const {x,y,r,f,focus} of labels){
+        const caption=f.name;
+        const font=(focus?'600 12px':'500 11px')+' "DM Sans",sans-serif';
+        ctx.font=font;
+        const key=font+caption;
+        let width=this.labelWidths.get(key);
+        if(width==null){width=ctx.measureText(caption).width;this.labelWidths.set(key,width);}
+        const labelW=width+(focus?19:3),height=focus?22:14;
+        const positions=[[x+r+5,y-height-2],[x-r-5-labelW,y-height-2],[x+r+5,y+4],[x-r-5-labelW,y+4]];
+        let position=positions.find(([left,top])=>left>=2&&left+labelW<=this.view.w-2&&top>=2&&top+height<=this.view.h-2&&
+          !boxes.some(b=>overlap([left-2,top-2,left+labelW+2,top+height+2],b)));
+        if(!position&&focus)position=positions[0];if(!position)continue;
+        const [left,top]=position;boxes.push([left-2,top-2,left+labelW+2,top+height+2]);
+        ctx.textAlign='left';
+        if(focus){
+          ctx.fillStyle=p.pin;ctx.beginPath();ctx.roundRect(left,top,labelW,height,5);ctx.fill();
+          ctx.fillStyle=this.vesselColor(f.group);ctx.fillRect(left+5,top+5,2,height-10);
+          ctx.fillStyle=p.pinText;ctx.fillText(caption,left+10,top+15);
+        }else{
+          ctx.strokeStyle=p.labelHalo;ctx.lineWidth=3.4;ctx.lineJoin='round';ctx.strokeText(caption,left,top+11);
+          ctx.fillStyle=p.label;ctx.fillText(caption,left,top+11);
+        }
       }
     }
-    drawFleet(ctx){
-      const {w,h,z,scale}=this.view;this.marks=[];const labels=[];
-      const selected=this.frames.find(f=>f.id===this.selected);
+    drawFleet(ctx,timestamp){
+      const {w,h,z,scale}=this.view,p=this.layers.street?palettes.day:this.colors;
+      this.marks=[];const labels=[];let animating=false;
+      for(const [id,t] of this.arrivals)if(timestamp-t>=pulseDuration)this.arrivals.delete(id);
       for(const f of this.frames){
-        const [x,y]=this.project(f.lon,f.lat),focus=f.id===this.selected;
-        const near=x>=-130&&x<=w+130&&y>=-130&&y<=h+130;
-        const color=M.byId[f.group].color;
-        if(this.layers.trails&&(near||focus))for(const run of M.trail(f,this.time,this.trailLength,this.dataOptions)){
-          ctx.globalAlpha=focus?.88:.48;this.line(ctx,run,color,focus?2.2:1.25);
-        }ctx.globalAlpha=1;
-        if(!near)continue;
-        if(this.layers.vectors&&f.cog!=null&&f.sog>=1){
-          const length=f.sog*.1*1852*scale/(40075017*Math.cos(f.lat*rad)),angle=f.cog*rad;
-          ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+length*Math.sin(angle),y-length*Math.cos(angle));ctx.setLineDash([3,3]);ctx.lineWidth=1;ctx.strokeStyle=color;ctx.stroke();ctx.setLineDash([]);
+        const [x,y]=this.projectTraffic(f.lon,f.lat);
+        if(x< -140||x>w+140||y< -140||y>h+140)continue;
+        const focus=f.id===this.selected,underway=f.sog>=1;
+        const perMetre=scale/(40075017*Math.cos(f.lat*rad)),real=(f.v.length||0)*perMetre;
+        const min=underway?(z<9?10:15):(z<9?5.4:8);
+        const len=M.clamp(Math.max(real,min,focus?17:0),5,180);
+        const beam=real>=23&&f.v.width?M.clamp(f.v.width*perMetre,len*.12,len*.75):M.clamp((f.v.width||0)*perMetre,len*.42,len*.72);
+        const r=Math.max(7,Math.min(95,len*.64)),m={x,y,r,len,beam,f,focus};
+        this.marks.push(m);this.drawRecentTrace(ctx,f);
+        if(this.layers.vectors&&f.cog!=null&&underway){
+          const length=f.sog*.1*1852*perMetre,angle=f.cog*rad;
+          ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+length*Math.sin(angle),y-length*Math.cos(angle));
+          ctx.setLineDash([3,4]);ctx.lineWidth=1.15;ctx.strokeStyle=this.vesselColor(f.group);ctx.stroke();ctx.setLineDash([]);
         }
-        const underway=f.sog>=1,known=f.drawCourse!=null;
-        const real=(f.v.length||0)*scale/(40075017*Math.cos(f.lat*rad));
-        const len=M.clamp(Math.max(real,(underway?11:7)+(z>12?2:0)),5,180);
-        const beam=M.clamp((f.v.width||0)*scale/(40075017*Math.cos(f.lat*rad)),len*.29,len*.68);
-        ctx.save();ctx.translate(x,y);ctx.rotate((f.drawCourse||0)*rad);ctx.fillStyle=color;ctx.lineWidth=focus?1.5:1.05;ctx.strokeStyle='#132933';
-        ctx.globalAlpha=f.kind==='Last report'&&f.age>300?.62:1;ctx.beginPath();
-        if(known){ctx.moveTo(0,-len*.62);ctx.lineTo(beam*.51,-len*.05);ctx.lineTo(beam*.44,len*.42);ctx.lineTo(-beam*.44,len*.42);ctx.lineTo(-beam*.51,-len*.05);}
-        else{ctx.moveTo(0,-len*.43);ctx.lineTo(len*.36,0);ctx.lineTo(0,len*.43);ctx.lineTo(-len*.36,0);}
-        ctx.closePath();ctx.fill();ctx.stroke();ctx.restore();
-        const r=Math.max(9,Math.min(65,len*.55));this.marks.push({x,y,r,f});
-        if(focus||f.id===this.hover){ctx.beginPath();ctx.strokeStyle=focus?'#f8f2cc':'#e4efea';ctx.lineWidth=1.35;ctx.arc(x,y,r+3,0,Math.PI*2);ctx.stroke();}
-        if(focus||(this.layers.names&&((z>=11.75&&underway)||(z>=13.75))&&f.name!==f.id))labels.push({x,y,r,f,focus});
+        const arrival=this.arrivals.get(f.id);
+        if(arrival!=null&&!this.reduced){
+          const t=M.clamp((timestamp-arrival)/pulseDuration,0,1);
+          this.ring(ctx,x,y,r+2+15*(1-(1-t)**2),this.vesselColor(f.group),.65*(1-t));
+          animating||=t<1;
+        }
+        if(focus||f.id===this.hover||(this.layers.names&&((z>=11.55&&underway)||(z>=13.75))&&f.name!==f.id))labels.push(m);
       }
-      const boxes=[];labels.sort((a,b)=>Number(b.focus)-Number(a.focus)||(b.f.sog||0)-(a.f.sog||0));
-      for(const l of labels){
-        const size=l.focus?12:10,name=l.f.name;ctx.font=(l.focus?'600 ':'500 ')+size+'px "DM Sans",sans-serif';
-        const width=ctx.measureText(name).width,tx=l.x+l.r+5,ty=l.y-4,b=[tx-2,ty-size-1,tx+width+2,ty+3];
-        if(!l.focus&&boxes.some(other=>overlap(other,b)))continue;boxes.push(b);
-        ctx.textAlign='left';ctx.lineJoin='round';ctx.strokeStyle='#132a34';ctx.lineWidth=3.3;ctx.fillStyle=l.focus?'#fff2c7':'#d3e2df';ctx.strokeText(name,tx,ty);ctx.fillText(name,tx,ty);
+      // Moorings paint first so a passing vessel stays legible in a crowded harbor.
+      this.marks.sort((a,b)=>Number(a.focus)-Number(b.focus)||Number(a.f.sog>=1)-Number(b.f.sog>=1));
+      for(const mark of this.marks){
+        if(mark.focus||mark.f.id===this.hover){
+          this.ring(ctx,mark.x,mark.y,mark.r+3,p.reticle,.88);
+          const t=(timestamp-this.pickAt)/500;
+          if(mark.focus&&!this.reduced&&t>=0&&t<1){
+            this.ring(ctx,mark.x,mark.y,mark.r+3+10*t,p.reticle,.5*(1-t));animating=true;
+          }
+        }
+        this.ship(ctx,mark,p);
       }
-      if(selected&&!this.marks.some(m=>m.f.id===selected.id))this.hover=null;
+      const selected=this.frames.find(f=>f.id===this.selected);
       if(selected&&this.pass){
         const {target,ownPoint,targetPoint}=this.pass;
-        ctx.save();ctx.setLineDash([5,5]);this.line(ctx,[[selected.lon,selected.lat],ownPoint],'#f6ce85',1.6);
-        this.line(ctx,[[target.lon,target.lat],targetPoint],'#f6ce85',1.6);ctx.setLineDash([]);
-        this.line(ctx,[ownPoint,targetPoint],'#fff0c8',2.5);
-        for(const p of [ownPoint,targetPoint]){const [x,y]=this.project(...p);ctx.beginPath();ctx.arc(x,y,3.5,0,Math.PI*2);ctx.strokeStyle='#ffdc9c';ctx.lineWidth=1.5;ctx.stroke();}
+        ctx.save();ctx.setLineDash([6,5]);this.line(ctx,[[selected.lon,selected.lat],ownPoint],p.prediction,1.8);
+        this.line(ctx,[[target.lon,target.lat],targetPoint],p.prediction,1.8);ctx.setLineDash([]);
+        this.line(ctx,[ownPoint,targetPoint],p.prediction,2.5);
+        for(const point of [ownPoint,targetPoint]){const [x,y]=this.project(...point);this.ring(ctx,x,y,4,p.prediction,1);}
         ctx.restore();
       }
       if(this.ruler.length){
-        const points=this.ruler.map(p=>[p.lng,p.lat]);if(points.length===2){ctx.setLineDash([6,4]);this.line(ctx,points,'#f6d394',1.7);ctx.setLineDash([]);}
-        for(const [lon,lat] of points){const [x,y]=this.project(lon,lat);ctx.beginPath();ctx.arc(x,y,4,0,Math.PI*2);ctx.fillStyle='#f8d08d';ctx.fill();ctx.strokeStyle='#1b3139';ctx.lineWidth=1.5;ctx.stroke();}
+        const pts=this.ruler.map(q=>[q.lng,q.lat]);
+        if(pts.length===2){ctx.setLineDash([6,4]);this.line(ctx,pts,p.ruler,1.75);ctx.setLineDash([]);}
+        for(const point of pts){const [x,y]=this.project(...point);ctx.beginPath();ctx.arc(x,y,4,0,Math.PI*2);
+          ctx.fillStyle=p.ruler;ctx.fill();ctx.strokeStyle=p.rulerHalo;ctx.lineWidth=1.5;ctx.stroke();}
       }
+      this.fleetLabels(ctx,labels,p);
+      return animating;
     }
     hit(point){let best=null,score=Infinity;for(const mark of this.marks){const d=Math.hypot(mark.x-point.x,mark.y-point.y);if(d<=mark.r+5&&d<score){best=mark;score=d;}}return best;}
     pointer(e){const hit=this.hit(e.containerPoint),id=hit?.f.id||null;

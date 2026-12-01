@@ -1,13 +1,13 @@
 (() => {
   'use strict';
   const TYPES=[
-    {id:'cargo',label:'Cargo',color:'#56d9b0'},
-    {id:'passenger',label:'Passenger / HSC',color:'#ffc66d'},
-    {id:'tanker',label:'Tanker',color:'#cba1ff'},
-    {id:'service',label:'Tug / service',color:'#64c9f1'},
-    {id:'fishing',label:'Fishing',color:'#ff9287'},
-    {id:'leisure',label:'Sailing / pleasure',color:'#a5bfdc'},
-    {id:'other',label:'Other',color:'#c8d0d3'}
+    {id:'cargo',label:'Cargo',color:'#56d9b0',dayColor:'#08755b'},
+    {id:'passenger',label:'Passenger / HSC',color:'#ffc66d',dayColor:'#ad5115'},
+    {id:'tanker',label:'Tanker',color:'#cba1ff',dayColor:'#78489e'},
+    {id:'service',label:'Tug / service',color:'#64c9f1',dayColor:'#126c9a'},
+    {id:'fishing',label:'Fishing',color:'#ff9287',dayColor:'#bd4351'},
+    {id:'leisure',label:'Sailing / pleasure',color:'#a5bfdc',dayColor:'#526f86'},
+    {id:'other',label:'Other',color:'#c8d0d3',dayColor:'#58656b'}
   ];
   const byId=Object.fromEntries(TYPES.map(t=>[t.id,t]));
   const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
@@ -38,19 +38,42 @@
     const dt=b[0]-a[0];
     return dt>0 && dt<=gap && nm(a[1],a[2],b[1],b[2])*3600/dt<=speed;
   }
+  const segments=new WeakMap();
+  function displayCourse(point){
+    return point[5]??(point[3]>=.5?point[4]:null);
+  }
+  function segmentFor(v,a,b,gap,maxSpeed){
+    const cached=segments.get(v);
+    if(cached&&cached.a===a&&cached.b===b&&cached.gap===gap&&cached.maxSpeed===maxSpeed)return cached;
+    const dlon=((b[1]-a[1]+540)%360)-180;
+    const allowed=validLeg(a,b,gap,maxSpeed);
+    let from=displayCourse(a),turn=0;
+    if(allowed){
+      const to=a[5]!=null?b[5]:(b[3]>=.5?b[4]:null);
+      if(from!=null&&to!=null)turn=((to-from+540)%360)-180;
+      if(from==null&&nm(a[1],a[2],b[1],b[2])>.006)from=bearing(a[1],a[2],b[1],b[2]);
+    }
+    const segment={a,b,gap,maxSpeed,dlon,allowed,from,turn};
+    segments.set(v,segment);
+    return segment;
+  }
   function sample(v,ts,options){
     const {offset=0,gap=300,maxSpeed=65,hold=180,interpolate=true}=options||{};
     const t=ts-offset,points=v.points,i=upper(points,t)-1;
     if(i<0)return null;
     const a=points[i],b=points[i+1],age=t-a[0];
-    let lon=a[1],lat=a[2],kind=age<1?'Report':'Last report',drawCourse=a[5]??(a[3]!=null&&a[3]>=.5?a[4]:null);
-    if(age>0&&b&&interpolate&&validLeg(a,b,gap,maxSpeed)){
+    let lon=a[1],lat=a[2],kind=age<1?'Report':'Last report',drawCourse=displayCourse(a);
+    const leg=age>0&&b&&interpolate?segmentFor(v,a,b,gap,maxSpeed):null;
+    if(leg?.allowed){
       const ratio=age/(b[0]-a[0]);
-      const dlon=((b[1]-a[1]+540)%360)-180;
-      lon=((a[1]+ratio*dlon+540)%360)-180;lat=a[2]+ratio*(b[2]-a[2]);kind='Interpolated';
-      if(drawCourse==null&&nm(a[1],a[2],b[1],b[2])>.006)drawCourse=bearing(a[1],a[2],b[1],b[2]);
+      lon=((a[1]+ratio*leg.dlon+540)%360)-180;
+      lat=a[2]+ratio*(b[2]-a[2]);kind='Interpolated';
+      drawCourse=leg.from==null?null:(leg.from+ratio*leg.turn+360)%360;
     }else if(age>hold)return null;
     return {v,id:v.id,name:v.name||v.id,type:v.type,group:v.group||category(v.type),lon,lat,sog:a[3],cog:a[4],heading:a[5],drawCourse,ts:a[0]+offset,age,kind,index:i};
+  }
+  function interpolateLongitude(a,b,fraction){
+    return (a+fraction*(((b-a+540)%360)-180)+540)%360-180;
   }
   function trail(frame,ts,minutes,options){
     const {offset=0,gap=300,maxSpeed=65}=options||{},pts=frame.v.points,t=ts-offset,start=t-minutes*60;
@@ -63,12 +86,12 @@
       if(a && !validLeg(a,b,gap,maxSpeed)){if(run.length>1)runs.push(run);run=[];}
       if(!run.length && a && a[0]<start && b[0]>=start && validLeg(a,b,gap,maxSpeed)){
         const u=(start-a[0])/(b[0]-a[0]);
-        run.push([a[1]+(b[1]-a[1])*u,a[2]+(b[2]-a[2])*u,start+offset]);
+        run.push([interpolateLongitude(a[1],b[1],u),a[2]+(b[2]-a[2])*u,start+offset]);
       }
       run.push([b[1],b[2],b[0]+offset]);
     }
     if(frame.kind==='Interpolated'){
-      const a=pts[frame.index];if(!run.length&&a[0]<start){const span=t-a[0];if(span>0){const u=clamp((start-a[0])/span,0,1);run.push([a[1]+(frame.lon-a[1])*u,a[2]+(frame.lat-a[2])*u,start+offset]);}}
+      const a=pts[frame.index];if(!run.length&&a[0]<start){const span=t-a[0];if(span>0){const u=clamp((start-a[0])/span,0,1);run.push([interpolateLongitude(a[1],frame.lon,u),a[2]+(frame.lat-a[2])*u,start+offset]);}}
       run.push([frame.lon,frame.lat,ts]);
     }
     if(run.length>1)runs.push(run);
@@ -93,7 +116,8 @@
     constructor(){this.vessels=new Map();this.first=null;this.updated=0;this.lastFetch=0;this.sampleCount=0;this.windowSeconds=3600;}
     ingest(feed,received){
       if(!Number.isFinite(feed.updated)||!Array.isArray(feed.vessels))throw Error('The provider response is incomplete.');
-      if(this.updated && feed.updated<this.updated)return;
+      if(this.updated && feed.updated<this.updated)return [];
+      const arrivals=new Set();
       if(!this.first)this.first=feed.updated;
       if(feed.updated!==this.updated)this.sampleCount++;
       this.updated=feed.updated;this.lastFetch=received;
@@ -102,6 +126,8 @@
         if(!Number.isFinite(v.ts)||!Number.isFinite(v.lon)||!Number.isFinite(v.lat)||v.ts<cutoff||v.ts>received+300)continue;
         const id=String(v.id),row=this.vessels.get(id)||{id,points:[]};
         const pts=row.points;
+        const previous=pts.at(-1)?.[0]??-Infinity;
+        if(v.ts>previous&&v.ts<=feed.updated&&received-v.ts>=0&&received-v.ts<=120)arrivals.add(id);
         const fix=[v.ts,v.lon,v.lat,v.sog??null,v.cog??null,v.heading??null];
         const i=upper(pts,v.ts);
         if(i>0&&pts[i-1][0]===v.ts)pts[i-1]=fix;else pts.splice(i,0,fix);
@@ -111,6 +137,7 @@
         const trim=Math.max(0,upper(v.points,cutoff)-1);if(trim)v.points.splice(0,trim);
         if(!v.points.length||v.points.at(-1)[0]<cutoff)this.vessels.delete(id);
       }
+      return [...arrivals];
     }
     get start(){return Math.max(this.first||0,this.updated-this.windowSeconds);}
   }

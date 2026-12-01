@@ -2,6 +2,8 @@
   'use strict';
   const $=id=>document.getElementById(id),M=TrafficModel;
   const icons={
+    sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>',
+    moon:'<path d="M20.5 14.5A9 9 0 0 1 9.5 3.4 9 9 0 1 0 20.5 14.5Z"/>',
     history:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/>',radio:'<circle cx="12" cy="12" r="1.5"/><path d="M8 8a5.6 5.6 0 0 0 0 8m8-8a5.6 5.6 0 0 1 0 8M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14"/>',
     search:'<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/>',menu:'<path d="M4 7h16M4 12h16M4 17h16"/>',chevron:'<path d="m6 9 6 6 6-6"/>',vessel:'<path d="m12 3 7 9-2 8H7l-2-8Z"/><path d="M12 7v6"/>',plus:'<path d="M12 5v14M5 12h14"/>',minus:'<path d="M5 12h14"/>',
     x:'<path d="m6 6 12 12M18 6 6 18"/>',fit:'<path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/>',layers:'<path d="m3 8 9-5 9 5-9 5Zm0 5 9 5 9-5m-18 5 9 5 9-5"/>',ruler:'<path d="m3 15 12-12 6 6L9 21Zm6-6 2 2m2-6 2 2M5 13l2 2"/>',reset:'<path d="M4 10a8 8 0 1 1 1 8m-1-8V4m0 6h6"/>',
@@ -37,9 +39,34 @@
   };
   const files={sf16:'archive-fleet-2023-06-16.js',sf17:'archive-fleet-2023-06-17.js',helsinki:'archive-fleet-helsinki.js'};
   const store=new Map(),requests=new Map(),live=new M.LiveHistory();
-  const state={mode:'archive',key:'sf15',area:'sf',place:0,t:0,playing:false,speed:120,archive:null,frames:[],shown:[],id:null,follow:false,viewOnly:false,session:false,sessionT:0,request:null,lastAttempt:0,liveError:'',warn:'',seq:0,panel:null,gap:false};
+  const state={mode:'archive',key:'sf15',area:'sf',place:0,t:0,playing:false,speed:30,archive:null,frames:[],shown:[],id:null,follow:false,viewOnly:false,session:false,sessionT:0,request:null,lastAttempt:0,liveError:'',warn:'',seq:0,panel:null,gap:false};
   const cameras={archive:null,live:null};
-  let chart,previousFrame=0,animation=0,viewQueued=false,histWidth=0,noticeType='',archivesBusy=false;
+  const motion=window.matchMedia('(prefers-reduced-motion: reduce)');
+  let chart,animation=0,clockStart=0,clockTime=0,lastReadout=-Infinity;
+  let viewQueued=false,histWidth=0,histPosition=-1,histColors={},noticeType='',archivesBusy=false;
+
+  function syncSwatches(){
+    for(const type of M.TYPES)document.documentElement.style.setProperty('--vessel-'+type.id,chart.vesselColor(type.id));
+  }
+  function applyStyle(style,remember=false){
+    style=style==='night'?'night':'day';
+    document.documentElement.dataset.chartStyle=style;
+    chart.setStyle(style);
+    const night=style==='night';
+    $('styleBtn').setAttribute('aria-pressed',String(night));
+    $('styleBtn').title=night?'Switch to daylight chart':'Switch to night chart';
+    $('styleLabel').textContent=night?'Night chart':'Day chart';
+    $('styleIcon').innerHTML=icon(night?'moon':'sun');
+    const css=getComputedStyle(document.documentElement);
+    histColors={past:css.getPropertyValue('--hist-past').trim()||(night?'#d4a36c':'#b96d39'),
+      future:css.getPropertyValue('--hist-future').trim()||(night?'#597a80':'#8caeaa')};
+    syncSwatches();histPosition=-1;drawHist();
+    if(remember)try{localStorage.setItem('crossing-room.chart-style',style);}catch{}
+  }
+  function wantsAutoReplay(){
+    if(motion.matches||document.hidden)return false;
+    try{return sessionStorage.getItem('crossing-room.auto-replay')!=='off';}catch{return true;}
+  }
   function closePanel(){
     if(!state.panel)return;
     document.getElementById(state.panel).hidden=true;
@@ -65,11 +92,11 @@
     if(state.area==='local')return [[state.archive.data.title,'Local AIS archive',state.archive.data.extent]];
     return places[state.area];
   }
-  function showArea(index,fit=true){
+  function showArea(index,fit=true,travel=false){
     const list=areaList(),p=list[index]||list[0];state.place=list.indexOf(p);
     $('regionName').textContent=p[0];$('regionContext').textContent=p[1];
-    $('regionOptions').replaceChildren(...list.map((a,i)=>{const b=text('button',a[0],'panel-row');b.setAttribute('aria-current',String(i===state.place));b.onclick=()=>{showArea(i);closePanel();};return b;}));
-    if(fit){state.follow=false;chart.fit(p[2]);}
+    $('regionOptions').replaceChildren(...list.map((a,i)=>{const b=text('button',a[0],'panel-row');b.setAttribute('aria-current',String(i===state.place));b.onclick=()=>{showArea(i,true,true);closePanel();};return b;}));
+    if(fit){state.follow=false;chart.fit(p[2],15,travel);}
   }
   function fitData(){
     state.follow=false;
@@ -82,7 +109,7 @@
     requestAnimationFrame(()=>{viewQueued=false;updateCount();if(state.panel==='searchPanel')search();});
   }
   function updateCount(){
-    const visible=state.shown.filter(f=>chart.inView(f));$('visibleCount').textContent=visible.length.toLocaleString();$('movingCount').textContent=visible.filter(f=>f.sog>=1).length.toLocaleString();
+    const bounds=chart.map.getBounds();const visible=state.shown.filter(f=>bounds.contains([f.lat,f.lon]));$('visibleCount').textContent=visible.length.toLocaleString();$('movingCount').textContent=visible.filter(f=>f.sog>=1).length.toLocaleString();
   }
   function sourceStatus(){
     const isLive=state.mode==='live';$('modeTag').textContent=isLive?(state.session?'SESSION REPLAY':state.liveError?'FEED INTERRUPTED':!live.updated?'CONNECTING':now()-live.updated>300?'DELAYED AIS':'LIVE AIS RECEIVER'):'AIS ARCHIVE';
@@ -90,18 +117,40 @@
   }
   function drawHist(){
     if(!state.archive||state.mode!=='archive')return;
-    const c=$('histogram'),w=c.clientWidth||c.parentElement.clientWidth,h=21;if(!w)return;
-    const r=Math.min(devicePixelRatio||1,2);c.width=Math.round(w*r);c.height=h*r;
-    const ctx=c.getContext('2d');ctx.scale(r,r);const bins=state.archive.bins,max=Math.max(...bins,1);
-    const bw=w/bins.length;
-    for(let i=0;i<bins.length;i++){const bh=bins[i]/max*(h-2);ctx.fillStyle='#628b89';ctx.fillRect(i*bw,h-bh,Math.max(1,bw-1.1),bh);}
-    histWidth=w;
+    const c=$('histogram'),w=c.clientWidth||c.parentElement.clientWidth,h=24;
+    if(!w)return;
+    const dpr=Math.min(devicePixelRatio||1,2),a=state.archive,bins=a.bins;
+    const played=M.clamp((state.t-a.start)/Math.max(1,a.end-a.start),0,1)*w;
+    if(histWidth===w&&c.width===Math.round(w*dpr)&&histPosition===Math.floor(played))return;
+    if(c.width!==Math.round(w*dpr)||c.height!==Math.round(h*dpr)){c.width=Math.round(w*dpr);c.height=Math.round(h*dpr);}
+    const ctx=c.getContext('2d');ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);
+    const max=Math.max(...bins,1),bw=w/bins.length;
+    for(let i=0;i<bins.length;i++){
+      const left=i*bw,bar=Math.max(1,bw-1.1),bh=bins[i]/max*(h-2);
+      ctx.fillStyle=histColors.future;ctx.fillRect(left,h-bh,bar,bh);
+      if(left<played){ctx.fillStyle=histColors.past;ctx.fillRect(left,h-bh,Math.min(bar,played-left),bh);}
+    }
+    histWidth=w;histPosition=Math.floor(played);
+  }
+  function histogramTip(event){
+    if(event.pointerType==='touch'||state.mode!=='archive')return;
+    const a=state.archive,rect=$('timeRange').getBoundingClientRect();if(!rect.width)return;
+    const fraction=M.clamp((event.clientX-rect.left)/rect.width,0,1);
+    const bin=Math.min(a.bins.length-1,Math.floor(fraction*a.bins.length));
+    const tip=$('histTip');tip.hidden=false;
+    const width=(a.end-a.start)/a.bins.length,short=width>=300;
+    const first=a.start+bin*width,next=a.start+(bin+1)*width;
+    const label=time=>utc(short?Math.round(time/60)*60:Math.round(time),short);
+    const endLabel=bin===a.bins.length-1&&a.end-a.start===86399?'24:00':label(next);
+    tip.textContent=label(first)+'–'+endLabel+' UTC · '+a.bins[bin].toLocaleString()+' AIS fixes';
+    const half=Math.min(rect.width/2,tip.offsetWidth/2);
+    tip.style.left=M.clamp(fraction*rect.width,half,rect.width-half)+'px';
   }
   function timeControls(){
     const a=state.archive,allDay=a.end-a.start>=86300&&a.end-a.start<86401;
     $('scrub').min=String(a.start);$('scrub').max=String(a.end);$('scrub').disabled=a.end<=a.start;
     const tickLabels=Array.from({length:5},(_,i)=>{if(allDay&&i===4)return '24:00';const v=a.start+(a.end-a.start)*i/4;return a.end-a.start>86400?new Date(v*1000).toISOString().slice(5,10):utc(Math.round(v/60)*60,true);});
-    $('ticks').replaceChildren(...tickLabels.map(t=>text('span',t)));drawHist();
+    $('ticks').replaceChildren(...tickLabels.map(t=>text('span',t)));histPosition=-1;drawHist();
   }
   function archiveClock(){
     if(!state.archive)return;
@@ -109,6 +158,7 @@
     $('clock').textContent=utc(state.t);$('clock').title=date(state.t)+' UTC';$('scrub').value=String(Math.round(state.t));
     $('scrub').setAttribute('aria-valuetext',date(state.t)+' '+utc(state.t)+' UTC');
     $('timeRange').style.setProperty('--pct',(100*M.clamp((state.t-a.start)/Math.max(1,a.end-a.start),0,1)).toFixed(3)+'%');
+    drawHist();
     const t=state.t-a.start,gap=(a.data.coverageGaps||[]).find(([before,after])=>t>before&&t<after);
     if(gap&&!state.gap){notice('Archive coverage gap from '+utc(a.start+gap[0])+' to '+utc(a.start+gap[1])+' UTC.','gap','Next report',()=>{setCursor(a.start+gap[1]);});}
     if(!gap&&state.gap)hideNotice('gap');state.gap=!!gap;
@@ -128,41 +178,54 @@
     if(canRewind){$('sessionTime').min=String(live.start);$('sessionTime').max=String(live.updated);$('sessionTime').value=String(state.session?state.sessionT:live.updated);$('sessionTime').setAttribute('aria-valuetext',utc(Number($('sessionTime').value))+' UTC');}
     sourceStatus();
   }
-  function updateFrames(){
+  function updateFrames(animationTime){
     if(!chart)return;
+    const inPlayback=Number.isFinite(animationTime);
+    const syncUI=!inPlayback||animationTime-lastReadout>=135;
     let vessels,options,t;
     if(state.mode==='archive'){
-      if(!state.archive)return;vessels=state.archive.data.vessels;options=state.archive.options;t=state.t;
+      if(!state.archive)return;
+      vessels=state.archive.data.vessels;options=state.archive.options;t=state.t;
     }else{
-      vessels=live.vessels.values();
-      t=state.session?state.sessionT:live.updated;
+      vessels=live.vessels.values();t=state.session?state.sessionT:live.updated;
       options={offset:0,gap:300,maxSpeed:65,hold:1800,interpolate:false};
     }
-    const frames=[];for(const v of vessels){const f=M.sample(v,t,options);if(f)frames.push(f);}
-    state.frames=frames;state.shown=frames.filter(f=>enabled.has(f.group)&&(!$('onlyMoving').checked||f.sog>=1));
-    const selected=state.shown.find(f=>f.id===state.id);
-    chart.pass=selected&&$('passToggle').checked?M.closestPass(selected,frames):null;
-    chart.setFrames(state.shown,t,options,state.id);
-    if(selected&&state.follow)chart.focus(selected);
+    const frames=[],shown=[],movingOnly=$('onlyMoving').checked;
+    let selected=null;
+    for(const vessel of vessels){
+      const f=M.sample(vessel,t,options);if(!f)continue;
+      frames.push(f);
+      if(!enabled.has(f.group)||(movingOnly&&!(f.sog>=1)))continue;
+      shown.push(f);if(f.id===state.id)selected=f;
+    }
+    state.frames=frames;state.shown=shown;
+    if(!selected||!$('passToggle').checked)chart.pass=null;
+    else if(syncUI)chart.pass=M.closestPass(selected,frames);
+    if(selected&&state.follow)chart.follow(selected);
+    chart.setFrames(shown,t,options,state.id,animationTime);
+    if(!syncUI)return;
+    if(inPlayback)lastReadout=animationTime;
     updateCount();updateDetail(selected);
     if(state.mode==='archive')archiveClock();else liveClock();
-    if(state.panel==='searchPanel')search();
+    if(state.panel==='searchPanel'&&!inPlayback)search();
   }
-  function setCursor(t){state.t=M.clamp(t,state.archive.start,state.archive.end);updateFrames();}
+  function setCursor(t){
+    state.t=M.clamp(t,state.archive.start,state.archive.end);clockTime=state.t;clockStart=performance.now();updateFrames();
+  }
   function setPlay(on){
-    state.playing=on;previousFrame=0;
+    state.playing=on;clockTime=state.t;clockStart=performance.now();lastReadout=-Infinity;
+    $('timeline').dataset.playing=String(on);
+    $('replayStatus').textContent=on?'REPLAYING':'REPLAY PAUSED';
     $('playBtn').setAttribute('aria-label',on?'Pause archive':'Play archive');$('playBtn').title=on?'Pause archive':'Play archive';
     $('playBtn').innerHTML=icon(on?'pause':'play');
     if(animation){cancelAnimationFrame(animation);animation=0;}
     if(on)animation=requestAnimationFrame(tick);
   }
-  function tick(ts){
+  function tick(timestamp){
     if(!state.playing||state.mode!=='archive')return;
-    if(!previousFrame)previousFrame=ts;
-    if(ts-previousFrame>=90){
-      const next=state.t+Math.min(1,(ts-previousFrame)/1000)*state.speed;previousFrame=ts;
-      setCursor(next);if(next>=state.archive.end){setPlay(false);return;}
-    }
+    state.t=Math.min(state.archive.end,clockTime+Math.max(0,timestamp-clockStart)*state.speed/1000);
+    updateFrames(timestamp);
+    if(state.t>=state.archive.end){setPlay(false);archiveClock();return;}
     animation=requestAnimationFrame(tick);
   }
   function clearVessel(){state.id=null;state.follow=false;chart.pass=null;$('details').hidden=true;$('passToggle').checked=false;}
@@ -172,7 +235,7 @@
     const v=f?.v||(state.mode==='archive'?state.archive?.byId.get(state.id):live.vessels.get(state.id));
     if(!v){clearVessel();return;}
     $('details').hidden=false;$('detailName').textContent=v.name||v.id;$('detailId').textContent='MMSI '+v.id;
-    const group=M.byId[v.group||M.category(v.type)];$('detailClass').textContent=(v.typeName||group.label).toUpperCase();$('detailDot').style.backgroundColor=group.color;
+    const group=M.byId[v.group||M.category(v.type)];$('detailClass').textContent=(v.typeName||group.label).toUpperCase();$('detailDot').style.backgroundColor='var(--vessel-'+group.id+')';
     $('detailSpeed').textContent=(f?.sog===102.2&&v.sogAtLeast?'≥ ':'')+form(f?.sog,' kn',1);$('detailCourse').textContent=form(f?.cog,'°',1);
     const rows=[['Position',f?f.kind:'Outside current view time']];
     if(f){rows.push(['Last AIS report',date(f.ts)+' '+utc(f.ts)+' UTC'],['Report age',age((state.mode==='live'&&!state.session?now():state.mode==='archive'?state.t:state.sessionT)-f.ts)],['Coordinates',f.lat.toFixed(4)+'°, '+f.lon.toFixed(4)+'°'],['True heading',form(f.heading,'°')]);}
@@ -228,7 +291,7 @@
     if(mode===state.mode)return;
     const previous=state.mode,center=chart.map.getCenter();
     cameras[previous]={key:state.key,t:state.t,place:state.place,center,zoom:chart.map.getZoom()};
-    state.seq++;
+    state.seq++;chart.markReports([]);
     setPlay(false);archivesBusy=false;$('playBtn').disabled=false;clearVessel();hideNotice();closePanel();
     chart.setMeasure(false);$('rulerBtn').setAttribute('aria-pressed','false');state.mode=mode;
     if(mode==='archive'){
@@ -246,7 +309,8 @@
     try{
       const data=await CR_LIVE.fetchFleet({signal:controller.signal});
       if(controller.signal.aborted)return;
-      live.ingest(data,now());state.liveError='';state.warn=data.warning||'';
+      const arrivals=live.ingest(data,now());
+      if(state.mode==='live'&&!state.session)chart.markReports(arrivals);state.liveError='';state.warn=data.warning||'';
       if(!live.updated)throw Error('The feed did not supply a report time.');
       if(state.session)state.sessionT=Math.max(live.start,state.sessionT);
       hideNotice('live');
@@ -270,13 +334,14 @@
     $('searchSummary').textContent=list.length?(state.viewOnly&&!term?'IN VIEW · ':'')+list.length.toLocaleString()+' VESSEL'+(list.length===1?'':'S')+(list.length>first.length?' · FIRST '+first.length:''):'No matching vessels';
     $('searchResults').replaceChildren(...first.map(({v,f,inMap})=>{
       const b=document.createElement('button');b.type='button';b.className='result';
-      const dot=text('span','','type-dot');dot.style.backgroundColor=M.byId[v.group||M.category(v.type)].color;
+      const dot=text('span','','type-dot');dot.style.backgroundColor='var(--vessel-'+(v.group||M.category(v.type))+')';
       const title=document.createElement('span');title.append(text('strong',v.name||v.id),text('small','MMSI '+v.id));
       b.append(dot,title,text('em',f?(inMap?'In view':'On chart')+' · '+form(f.sog,' kn',1):'Go to report'));
       b.onclick=()=>{enabled.add(v.group||M.category(v.type));if(!(f?.sog>=1))$('onlyMoving').checked=false;syncFilters();
-        if(!f&&state.mode==='archive'){setPlay(false);setCursor(state.archive.start+v.points[0][0]);}
-        if(!f&&state.mode==='live'){notice('This vessel has no report within the selected 30-minute display window.','search');closePanel();return;}
-        const current=state.frames.find(p=>p.id===v.id);if(current){state.id=v.id;state.follow=false;$('passToggle').checked=false;chart.focus(current,Math.max(chart.map.getZoom(),state.area==='sf'?12.5:10.5));closePanel();updateFrames();}
+        const stillPresent=state.frames.some(frame=>frame.id===v.id);
+        if(!stillPresent&&state.mode==='archive'){setPlay(false);setCursor(state.archive.start+v.points[0][0]);}
+        if(!stillPresent&&state.mode==='live'){notice('This vessel has no report within the selected 30-minute display window.','search');closePanel();return;}
+        const current=state.frames.find(p=>p.id===v.id);if(current){state.id=v.id;state.follow=false;$('passToggle').checked=false;chart.focus(current,Math.max(chart.map.getZoom(),state.area==='sf'?12.5:10.5),true);closePanel();updateFrames();}
       };return b;
     }));
   }
@@ -291,7 +356,7 @@
   function buildFilters(){
     for(const t of M.TYPES){
       const label=document.createElement('label');label.className='type-filter';
-      const dot=text('span','','type-dot');dot.style.backgroundColor=t.color;
+      const dot=text('span','','type-dot');dot.style.backgroundColor='var(--vessel-'+t.id+')';
       const check=document.createElement('input');check.type='checkbox';check.value=t.id;check.checked=true;
       label.append(dot,text('span',t.label),check);$('typeList').append(label);
       check.onchange=()=>{if(check.checked)enabled.add(t.id);else enabled.delete(t.id);syncFilters();updateFrames();};
@@ -313,10 +378,17 @@
       if(s.rawUrl)para(link('Original source archive ↗',s.rawUrl));
     }
     para('Ship symbols use reported true heading when available, followed by course or observed track direction for moving vessels. A diamond indicates unknown orientation.');
+    para('Trails fade with time. Historical symbols turn between valid reports. In Live AIS a brief ring marks receipt of a new fix from the preceding two minutes.');
     body.append(text('h3','Shoreline, depths & chart features'));
     const depth=state.area==='sf'?CR_DEPTH.regions[0]:state.area==='fi'?CR_DEPTH.regions[1]:null;
     if(depth)para(link(depth.source.name,depth.source.url),' · ',link(depth.source.license,depth.source.licenseUrl),'. ',depth.description);
     if(state.area==='sf'){para(link(CHART_GEOGRAPHY.source.name,CHART_GEOGRAPHY.source.url),' · ',link('USGS place names',CHART_GEOGRAPHY.source.labelUrl));}
+    const visibleBounds=chart.map.getBounds(),terrainSources=new Map();
+    for(const terrain of globalThis.CR_TERRAIN?.regions||[]){
+      const [w,s,e,n]=terrain.bounds;
+      if(visibleBounds.intersects([[s,w],[n,e]]))terrainSources.set(terrain.source.url,terrain.source.name);
+    }
+    for(const [url,name] of terrainSources)para('Land hillshade derived from ',link(name,url),'.');
     if(globalThis.CR_ROADS)para(link(CR_ROADS.source.name,CR_ROADS.source.url),' · ',CR_ROADS.source.license||'Public domain');
     for(const src of ATLAS_GEOGRAPHY.sources)para(link(src.name,src.url),' · ',link(src.license,src.license==='CC BY 4.0'?'https://creativecommons.org/licenses/by/4.0/':src.id==='gshhg'?'https://www.gnu.org/licenses/lgpl-3.0.html':null));
     para(link('Natural Earth world land','https://www.naturalearthdata.com/about/terms-of-use/'),' · Public domain');
@@ -335,11 +407,24 @@
   }
   function wire(){
     $('archiveMode').onclick=()=>switchMode('archive');$('liveMode').onclick=()=>switchMode('live');
-    $('archiveDay').onchange=e=>chooseArchive(e.target.value);$('speed').onchange=e=>{state.speed=+e.target.value;};
-    $('playBtn').onclick=()=>{if(archivesBusy)return;if(!state.playing&&state.t>=state.archive.end)setCursor(state.archive.start);setPlay(!state.playing);};
+    $('styleBtn').onclick=()=>applyStyle(chart.style==='day'?'night':'day',true);
+    $('archiveDay').onchange=e=>chooseArchive(e.target.value);
+    $('speed').onchange=e=>{
+      const instant=performance.now();
+      if(state.playing){state.t=Math.min(state.archive.end,clockTime+(instant-clockStart)*state.speed/1000);clockTime=state.t;clockStart=instant;}
+      state.speed=Number(e.target.value);
+    };
+    $('playBtn').onclick=()=>{
+      if(archivesBusy)return;
+      if(!state.playing&&state.t>=state.archive.end)setCursor(state.archive.start);
+      setPlay(!state.playing);
+      try{sessionStorage.setItem('crossing-room.auto-replay',state.playing?'on':'off');}catch{}
+    };
+    $('timeRange').addEventListener('pointermove',histogramTip);
+    $('timeRange').addEventListener('pointerleave',()=>{$('histTip').hidden=true;});
     $('scrub').oninput=e=>{setPlay(false);setCursor(+e.target.value);};
     $('refreshLive').onclick=refreshLive;
-    $('sessionTime').oninput=e=>{state.session=+e.target.value<live.updated;state.sessionT=+e.target.value;updateFrames();};
+    $('sessionTime').oninput=e=>{state.session=+e.target.value<live.updated;chart.markReports([]);state.sessionT=+e.target.value;updateFrames();};
     $('backLive').onclick=()=>{state.session=false;updateFrames();};
     $('regionBtn').onclick=()=>openPanel('regionPanel');$('fitCoverage').onclick=fitData;
     $('legendBtn').onclick=()=>openPanel('legendPanel');$('layerBtn').onclick=()=>openPanel('layerPanel');$('menuBtn').onclick=()=>openPanel('menuPanel');
@@ -351,13 +436,17 @@
     $('noticeDismiss').onclick=()=>hideNotice();
     $('onlyMoving').onchange=()=>{syncFilters();updateFrames();};
     $('clearFilters').onclick=()=>{M.TYPES.forEach(t=>enabled.add(t.id));$('onlyMoving').checked=false;syncFilters();updateFrames();};
-    $('zoomIn').onclick=()=>chart.map.zoomIn(.75);$('zoomOut').onclick=()=>chart.map.zoomOut(.75);$('homeView').onclick=()=>showArea(state.place);
+    $('zoomIn').onclick=()=>chart.map.zoomIn(.75);$('zoomOut').onclick=()=>chart.map.zoomOut(.75);$('homeView').onclick=()=>showArea(state.place,true,true);
     $('rulerBtn').onclick=()=>{const on=!chart.measure;closePanel();chart.setMeasure(on);$('rulerBtn').setAttribute('aria-pressed',String(on));
       if(on)notice('Select two points on the map to measure distance and bearing.','ruler');else hideNotice('ruler');};
-    document.querySelectorAll('[data-layer]').forEach(b=>b.onchange=()=>{chart.setLayer(b.dataset.layer,b.checked);$('depthKey').hidden=!chart.layers.depth||chart.layers.street;sourceCredit();});
-    $('trailLength').onchange=e=>{chart.trailLength=Number(e.target.value);chart.invalidate(false);};
+    document.querySelectorAll('[data-layer]').forEach(b=>b.onchange=()=>{chart.setLayer(b.dataset.layer,b.checked);syncSwatches();$('depthKey').hidden=!chart.layers.depth||chart.layers.street;sourceCredit();});
+    $('trailLength').onchange=e=>{chart.trailLength=Number(e.target.value);chart.tracesDirty=true;chart.invalidate(false);};
     $('closeDetail').onclick=()=>{clearVessel();updateFrames();};
-    $('followBtn').onclick=()=>{state.follow=!state.follow;updateFrames();};
+    $('followBtn').onclick=()=>{
+      state.follow=!state.follow;const selected=state.shown.find(f=>f.id===state.id);
+      if(state.follow&&selected){chart.lastFollow=performance.now();chart.focus(selected,undefined,true);}
+      updateFrames();
+    };
     $('passToggle').onchange=updateFrames;
     document.addEventListener('keydown',e=>{
       if(e.key==='Escape'){closePanel();if(chart.measure){chart.setMeasure(false);$('rulerBtn').setAttribute('aria-pressed','false');hideNotice('ruler');}else if(!$('details').hidden){clearVessel();updateFrames();}return;}
@@ -365,7 +454,13 @@
       if(e.key==='/'){e.preventDefault();openSearch(false);}
       if(e.key===' '&&state.mode==='archive'&&(e.target===chart.el||e.target===document.body)){e.preventDefault();$('playBtn').click();}
     });
-    document.addEventListener('visibilitychange',()=>{if(document.hidden){setPlay(false);}else if(state.mode==='live'){refreshLive();}});
+    document.addEventListener('visibilitychange',()=>{if(document.hidden){setPlay(false);chart.markReports([]);}else if(state.mode==='live'){refreshLive();}});
+    const changeMotion=()=>{
+      chart.reduced=motion.matches;
+      if(motion.matches){setPlay(false);chart.markReports([]);chart.map.stop();chart.invalidate(false);}
+    };
+    if(motion.addEventListener)motion.addEventListener('change',changeMotion);
+    else motion.addListener?.(changeMotion);
     window.addEventListener('resize',()=>{chart.map.invalidateSize();if(state.mode==='archive')drawHist();});
     setInterval(()=>{if(state.mode==='live'&&!document.hidden){liveClock();if(now()-state.lastAttempt>=60)refreshLive();}},1000);
   }
@@ -378,13 +473,17 @@
       coord:(ll,d)=>{const coord=ll||chart.map.getCenter();$('coords').textContent=M.coordinate(coord.lat,true)+'   '+M.coordinate(coord.lng,false);$('depthRead').textContent=d?'Depth '+d.metres.toFixed(1)+' m '+d.datum:'';},
       scale:px=>{const opts=[.01,.02,.05,.1,.2,.5,1,2,5,10,20,50,100,200,500];const dist=opts.find(a=>a*px>=35)||500;$('scaleLabel').textContent=dist+' nm';$('scaleLine').style.width=Math.max(7,Math.min(82,dist*px))+'px';
         if(!$('coords').textContent){const pos=chart.map.getCenter();$('coords').textContent=M.coordinate(pos.lat,true)+'   '+M.coordinate(pos.lng,false);}},
-      tilesError:()=>{const el=document.querySelector('[data-layer="street"]');el.checked=false;chart.setLayer('street',false);sourceCredit();notice('Street tiles are unavailable. Showing the offline marine chart.','tiles');},
+      tilesError:()=>{const el=document.querySelector('[data-layer="street"]');el.checked=false;chart.setLayer('street',false);syncSwatches();sourceCredit();notice('Street tiles are unavailable. Showing the offline marine chart.','tiles');},
       measured:(distance,bearing)=>notice(distance==null?'Select the second point.':distance.toFixed(2)+' nautical miles · bearing '+Math.round(bearing)+'° true. Select another point to start again.','ruler')
     });
+    applyStyle(document.documentElement.dataset.chartStyle);
     buildFilters();wire();const initial=M.prepareArchive(globalThis.CR_ARCHIVE);store.set('sf15',initial);configureArchive('sf15',initial,true);
     if(typeof ResizeObserver==='function')new ResizeObserver(()=>{if($('histogram').clientWidth!==histWidth)drawHist();}).observe($('timeRange'));
-    if(new URLSearchParams(location.search).get('mode')==='live')switchMode('live');
-    else if(new URLSearchParams(location.search).get('archive')==='helsinki')chooseArchive('helsinki');
+    const params=new URLSearchParams(location.search);
+    if(params.get('mode')==='live')switchMode('live');
+    else if(params.get('archive')==='helsinki'){
+      chooseArchive('helsinki').then(()=>{if(state.key==='helsinki'&&state.mode==='archive'&&wantsAutoReplay())setPlay(true);});
+    }else if(wantsAutoReplay())setPlay(true);
   }
   try{init();$('mapLoading').hidden=true;}catch(e){$('mapLoading').hidden=true;console.error(e);notice('The traffic atlas could not start. Reload to restore the chart.','startup','Reload',()=>location.reload());}
 })();

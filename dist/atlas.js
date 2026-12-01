@@ -28,6 +28,13 @@
       ['Carquinez Strait','Crockett to Benicia',[-122.266,38.016,-122.097,38.106]],
       ['South Bay','Alameda to Redwood City',[-122.409,37.505,-122.115,37.785]]
     ],
+    tx:[
+      ['Galveston Harbor','Bolivar Roads · Gulf of Mexico',[-94.87,29.25,-94.64,29.42]],
+      ['Texas City','Industrial harbor and turning basin',[-94.967,29.349,-94.852,29.422]],
+      ['Houston Ship Channel','Upper channel and turning basin',[-95.313,29.692,-95.022,29.781]],
+      ['Galveston Bay','Houston Ship Channel to the Gulf',[-95.08,29.287,-94.702,29.735]],
+      ['Gulf approaches','Galveston Bay entrance and offshore traffic',[-94.809,28.987,-94.45,29.381]]
+    ],
     fi:[
       ['Gulf of Finland','Helsinki–Tallinn approaches',[23.88,59.49,25.81,60.24]],
       ['Port of Helsinki','South and West harbors',[24.84,60.115,25.040,60.185]],
@@ -37,7 +44,14 @@
       ['Northern Baltic','Finnish AIS receiving area',[18.1,58.53,29.04,65.90]]
     ]
   };
-  const files={sf16:'archive-fleet-2023-06-16.js',sf17:'archive-fleet-2023-06-17.js',helsinki:'archive-fleet-helsinki.js'};
+  const archives={
+    sf16:['archive-fleet-2023-06-16.js','noaa-sf-bay-20230616'],
+    sf17:['archive-fleet-2023-06-17.js','noaa-sf-bay-20230617'],
+    tx15:['archive-fleet-galveston-15.js','noaa-galveston-20230615'],
+    tx16:['archive-fleet-galveston-16.js','noaa-galveston-20230616'],
+    tx17:['archive-fleet-galveston-17.js','noaa-galveston-20230617'],
+    helsinki:['archive-fleet-helsinki.js','digitraffic-helsinki-20210504']
+  };
   const store=new Map(),requests=new Map(),live=new M.LiveHistory();
   const state={mode:'archive',key:'sf15',area:'sf',place:0,t:0,playing:false,speed:30,archive:null,frames:[],shown:[],id:null,follow:false,viewOnly:false,session:false,sessionT:0,request:null,lastAttempt:0,liveError:'',warn:'',seq:0,panel:null,gap:false};
   const cameras={archive:null,live:null};
@@ -95,6 +109,9 @@
   function showArea(index,fit=true,travel=false){
     const list=areaList(),p=list[index]||list[0];state.place=list.indexOf(p);
     $('regionName').textContent=p[0];$('regionContext').textContent=p[1];
+    $('recordingRegionField').hidden=state.mode!=='archive';
+    $('recordingRegion').value=state.area;
+    $('importedRegion').hidden=state.area!=='local';
     $('regionOptions').replaceChildren(...list.map((a,i)=>{const b=text('button',a[0],'panel-row');b.setAttribute('aria-current',String(i===state.place));b.onclick=()=>{showArea(i,true,true);closePanel();};return b;}));
     if(fit){state.follow=false;chart.fit(p[2],15,travel);}
   }
@@ -258,7 +275,7 @@
     sourceStatus();sourceCredit();
   }
   function configureArchive(key,a,forceArea=false){
-    const area=key==='helsinki'?'fi':key==='local'?'local':'sf';
+    const area=key==='helsinki'?'fi':key==='local'?'local':key.startsWith('tx')?'tx':'sf';
     const sameArea=state.area===area;state.area=area;state.key=key;state.archive=a;state.t=a.initial;state.gap=false;
     $('archiveDay').value=key;
     clearVessel();hideNotice();setPlay(false);closePanel();setModeControls();
@@ -268,12 +285,16 @@
   function getArchive(key){
     if(store.has(key))return Promise.resolve(store.get(key));
     if(requests.has(key))return requests.get(key);
+    const spec=archives[key];
+    if(!spec)return Promise.reject(Error('Unknown AIS archive.'));
     const request=new Promise((resolve,reject)=>{
-      const script=document.createElement('script');script.src=files[key];
+      const script=document.createElement('script');script.src=spec[0];
       script.onload=()=>{try{
-        const expected={sf16:'noaa-sf-bay-20230616',sf17:'noaa-sf-bay-20230617',helsinki:'digitraffic-helsinki-20210504'};
-        if(globalThis.CR_ARCHIVE?.id!==expected[key])throw Error('Unexpected archive content.');
-        const parsed=M.prepareArchive(globalThis.CR_ARCHIVE);store.set(key,parsed);resolve(parsed);
+        if(globalThis.CR_ARCHIVE?.id!==spec[1])throw Error('Unexpected archive content.');
+        const parsed=M.prepareArchive(globalThis.CR_ARCHIVE);
+        // Keep the opening archive, local imports and one additional decoded recording.
+        for(const cached of store.keys())if(cached!=='sf15'&&cached!=='local')store.delete(cached);
+        store.set(key,parsed);resolve(parsed);
       }catch(e){reject(e);}finally{script.remove();requests.delete(key);}};
       script.onerror=()=>{script.remove();requests.delete(key);reject(Error('This archive could not be loaded.'));};
       document.head.append(script);
@@ -284,7 +305,7 @@
     if(key==='import'){$('archiveDay').value=state.key;openImport();return;}
     const seq=++state.seq;archivesBusy=true;setPlay(false);$('playBtn').disabled=true;
     try{const a=await getArchive(key);if(state.mode==='archive'&&seq===state.seq)configureArchive(key,a);}
-    catch(e){if(seq===state.seq){$('archiveDay').value=state.key;notice(e.message,'archive','Retry',()=>chooseArchive(key));}}
+    catch(e){if(seq===state.seq){$('archiveDay').value=state.key;$('recordingRegion').value=state.area;notice(e.message,'archive','Retry',()=>chooseArchive(key));}}
     finally{if(seq===state.seq){archivesBusy=false;$('playBtn').disabled=false;}}
   }
   function switchMode(mode){
@@ -380,9 +401,11 @@
     para('Ship symbols use reported true heading when available, followed by course or observed track direction for moving vessels. A diamond indicates unknown orientation.');
     para('Trails fade with time. Historical symbols turn between valid reports. In Live AIS a brief ring marks receipt of a new fix from the preceding two minutes.');
     body.append(text('h3','Shoreline, depths & chart features'));
-    const depth=state.area==='sf'?CR_DEPTH.regions[0]:state.area==='fi'?CR_DEPTH.regions[1]:null;
+    const depthId={sf:'san-francisco',tx:'galveston',fi:'baltic'}[state.area];
+    const depth=globalThis.CR_DEPTH?.regions.find(region=>region.id===depthId);
     if(depth)para(link(depth.source.name,depth.source.url),' · ',link(depth.source.license,depth.source.licenseUrl),'. ',depth.description);
     if(state.area==='sf'){para(link(CHART_GEOGRAPHY.source.name,CHART_GEOGRAPHY.source.url),' · ',link('USGS place names',CHART_GEOGRAPHY.source.labelUrl));}
+    if(state.area==='tx')for(const src of globalThis.CR_GALVESTON?.sources||[])para(link(src.name,src.url),' · ',src.license);
     const visibleBounds=chart.map.getBounds(),terrainSources=new Map();
     for(const terrain of globalThis.CR_TERRAIN?.regions||[]){
       const [w,s,e,n]=terrain.bounds;
@@ -409,6 +432,11 @@
     $('archiveMode').onclick=()=>switchMode('archive');$('liveMode').onclick=()=>switchMode('live');
     $('styleBtn').onclick=()=>applyStyle(chart.style==='day'?'night':'day',true);
     $('archiveDay').onchange=e=>chooseArchive(e.target.value);
+    $('recordingRegion').onchange=e=>{
+      const region=e.target.value;
+      const day=/^(?:sf|tx)(1[567])$/.exec(state.key)?.[1]||'15';
+      closePanel();chooseArchive(region==='fi'?'helsinki':region==='local'?'local':region+day);
+    };
     $('speed').onchange=e=>{
       const instant=performance.now();
       if(state.playing){state.t=Math.min(state.archive.end,clockTime+(instant-clockStart)*state.speed/1000);clockTime=state.t;clockStart=instant;}
@@ -481,8 +509,10 @@
     if(typeof ResizeObserver==='function')new ResizeObserver(()=>{if($('histogram').clientWidth!==histWidth)drawHist();}).observe($('timeRange'));
     const params=new URLSearchParams(location.search);
     if(params.get('mode')==='live')switchMode('live');
-    else if(params.get('archive')==='helsinki'){
-      chooseArchive('helsinki').then(()=>{if(state.key==='helsinki'&&state.mode==='archive'&&wantsAutoReplay())setPlay(true);});
+    else if(params.has('archive')){
+      const key=params.get('archive')==='galveston'?'tx15':params.get('archive');
+      if(archives[key])chooseArchive(key).then(()=>{if(state.key===key&&state.mode==='archive'&&wantsAutoReplay())setPlay(true);});
+      else if(wantsAutoReplay())setPlay(true);
     }else if(wantsAutoReplay())setPlay(true);
   }
   try{init();$('mapLoading').hidden=true;}catch(e){$('mapLoading').hidden=true;console.error(e);notice('The traffic atlas could not start. Reload to restore the chart.','startup','Reload',()=>location.reload());}

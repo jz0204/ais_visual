@@ -1,0 +1,151 @@
+{
+  "bounds": [
+    -95.48,
+    28.82,
+    -94.24,
+    29.94
+  ],
+  "counties": {
+    "48039": "Brazoria",
+    "48071": "Chambers",
+    "48157": "Fort Bend",
+    "48167": "Galveston",
+    "48201": "Harris",
+    "48245": "Jefferson",
+    "48291": "Liberty"
+  },
+  "sources": [
+    {
+      "id": "tiger-2023-tx",
+      "name": "U.S. Census Bureau · 2023 TIGER/Line counties and areal hydrography",
+      "url": "https://www2.census.gov/geo/tiger/TIGER2023/",
+      "license": "U.S. government public domain"
+    },
+    {
+      "id": "tiger-tx-roads",
+      "name": "U.S. Census Bureau · 2023 TIGER/Line roads",
+      "url": "https://www2.census.gov/geo/tiger/TIGER2023/ROADS/",
+      "license": "U.S. government public domain"
+    },
+    {
+      "id": "noaa-tx-enc",
+      "name": "NOAA Office of Coast Survey · ENC Direct to GIS harbor features",
+      "url": "https://nauticalcharts.noaa.gov/learn/encdirect/",
+      "license": "U.S. government public domain"
+    },
+    {
+      "id": "usgs-gnis",
+      "name": "USGS Geographic Names Information System",
+      "url": "https://carto.nationalmap.gov/arcgis/rest/services/geonames/MapServer",
+      "license": "U.S. government public domain"
+    },
+    {
+      "id": "noaa-pilot-tx",
+      "name": "NOAA U.S. Coast Pilot 5, chapter 2 · Houston–Galveston precautionary area centers",
+      "url": "https://nauticalcharts.noaa.gov/publications/coast-pilot/files/cp5/CPB5_C02_WEB.pdf",
+      "license": "U.S. government public domain"
+    }
+  ],
+  "queries": {
+    "enc-134": {
+      "responseSHA256": "82b126798561170d502f9203bc69587863b03888ec286fa4b42e99926c4b51a4",
+      "sourceUrl": "https://gis.charttools.noaa.gov/arcgis/rest/services/encdirect/enc_harbour/MapServer/134/query?geometry=-95.48%2C28.82%2C-94.24%2C29.94&inSR=4326&geometryType=esriGeometryEnvelope&spatialRel=esriSpatialRelIntersects&returnGeometry=true&outSR=4326&f=geojson&where=1%3D1&outFields=OBJNAM&geometryPrecision=6"
+    },
+    "enc-136": {
+      "responseSHA256": "f20c01f72616b6727a3a001dfb9bcc417e3fa106aa29ed761243d7d85359775b",
+      "sourceUrl": "https://gis.charttools.noaa.gov/arcgis/rest/services/encdirect/enc_harbour/MapServer/136/query?geometry=-95.48%2C28.82%2C-94.24%2C29.94&inSR=4326&geometryType=esriGeometryEnvelope&spatialRel=esriSpatialRelIntersects&returnGeometry=true&outSR=4326&f=geojson&where=1%3D1&outFields=INFORM&geometryPrecision=6"
+    },
+    "enc-141": {
+      "responseSHA256": "cfc95b7318fc7eb298ca9766df586233f722516d914c59994dbd056d3d537512",
+      "sourceUrl": "https://gis.charttools.noaa.gov/arcgis/rest/services/encdirect/enc_harbour/MapServer/141/query?geometry=-95.48%2C28.82%2C-94.24%2C29.94&inSR=4326&geometryType=esriGeometryEnvelope&spatialRel=esriSpatialRelIntersects&returnGeometry=true&outSR=4326&f=geojson&where=1%3D1&outFields=OBJNAM&geometryPrecision=6"
+    },
+    "enc-208": {
+      "responseSHA256": "b0bfdff3e52ab9f40732588b97f9dac607cc6bce0c23c5d2926f48e59278cfb0",
+      "sourceUrl": "https://gis.charttools.noaa.gov/arcgis/rest/services/encdirect/enc_harbour/MapServer/208/query?geometry=-95.48%2C28.82%2C-94.24%2C29.94&inSR=4326&geometryType=esriGeometryEnvelope&spatialRel=esriSpatialRelIntersects&returnGeometry=true&outSR=4326&f=geojson&where=1%3D1&outFields=OBJNAM&geometryPrecision=6"
+    },
+    "enc-6": {
+      "responseSHA256": "e29a454c7fb7a5bcc085fc37af71de7b9307b301cf87ea6c4c31f2df9fb203f1",
+      "sourceUrl": "https://gis.charttools.noaa.gov/arcgis/rest/services/encdirect/enc_harbour/MapServer/6/query?geometry=-95.48%2C28.82%2C-94.24%2C29.94&inSR=4326&geometryType=esriGeometryEnvelope&spatialRel=esriSpatialRelIntersects&returnGeometry=true&outSR=4326&f=geojson&where=1%3D1&outFields=OBJNAM&geometryPrecision=6"
+    },
+    "enc-7": {
+      "responseSHA256": "d2453be26d8b81fa240ce5a2e373766fba92405b24f7110e9955522695143a6c",
+      "sourceUrl": "https://gis.charttools.noaa.gov/arcgis/rest/services/encdirect/enc_harbour/MapServer/7/query?geometry=-95.48%2C28.82%2C-94.24%2C29.94&inSR=4326&geometryType=esriGeometryEnvelope&spatialRel=esriSpatialRelIntersects&returnGeometry=true&outSR=4326&f=geojson&where=1%3D1&outFields=OBJNAM&geometryPrecision=6"
+    },
+    "gnis-3": {
+      "responseSHA256": "61e9623d93e37bffd9e1429e5a3b602cf80a151e5c07b044e0735f6398c2859f",
+      "sourceUrl": "https://carto.nationalmap.gov/arcgis/rest/services/geonames/MapServer/3/query?geometry=-95.48%2C28.82%2C-94.24%2C29.94&inSR=4326&geometryType=esriGeometryEnvelope&spatialRel=esriSpatialRelIntersects&returnGeometry=true&outSR=4326&f=json&outFields=gaz_id%2Cgaz_name%2Cgaz_featureclass&where=gaz_id+IN+%281380948%2C1377745%2C1376420%2C1380966%2C1339426%2C1375528%2C1339021%2C1346840%2C1357720%2C1329510%2C1377177%29"
+    },
+    "gnis-5": {
+      "responseSHA256": "c5ff9ef624ff40d2fcc6f240ebcf4d9b0cced899f5eb8563ad1582ae5ad654ec",
+      "sourceUrl": "https://carto.nationalmap.gov/arcgis/rest/services/geonames/MapServer/5/query?geometry=-95.48%2C28.82%2C-94.24%2C29.94&inSR=4326&geometryType=esriGeometryEnvelope&spatialRel=esriSpatialRelIntersects&returnGeometry=true&outSR=4326&f=json&outFields=gaz_id%2Cgaz_name%2Cgaz_featureclass&where=gaz_id+IN+%281357843%2C1372670%2C1365017%2C1380965%2C1347282%2C1344913%2C1388191%29"
+    },
+    "gnis-7": {
+      "responseSHA256": "3865c600175fce5321a73829d39f06ccf1c13062c866a9f1099284e79967c13c",
+      "sourceUrl": "https://carto.nationalmap.gov/arcgis/rest/services/geonames/MapServer/7/query?geometry=-95.48%2C28.82%2C-94.24%2C29.94&inSR=4326&geometryType=esriGeometryEnvelope&spatialRel=esriSpatialRelIntersects&returnGeometry=true&outSR=4326&f=json&outFields=gaz_id%2Cgaz_name%2Cgaz_featureclass&where=gaz_id+IN+%281332944%2C1357842%2C1381025%29"
+    }
+  },
+  "archives": {
+    "county": {
+      "sourceUrl": "https://www2.census.gov/geo/tiger/TIGER2023/COUNTY/tl_2023_us_county.zip",
+      "archiveSHA256": "692e12c30c83adcaabdbac0d3954fafa55e1c89a24b36d95e72e02dff938652e"
+    },
+    "48039": {
+      "sourceUrl": "https://www2.census.gov/geo/tiger/TIGER2023/AREAWATER/tl_2023_48039_areawater.zip",
+      "archiveSHA256": "e0290acdfe24bf0f29b5e39dac090422ee778c232a2df28124bc0cf57fb3c15f"
+    },
+    "48071": {
+      "sourceUrl": "https://www2.census.gov/geo/tiger/TIGER2023/AREAWATER/tl_2023_48071_areawater.zip",
+      "archiveSHA256": "47a55c7076a2cb06edee52d3b652ee8c633d7b1cd91232eb5f172e4ee627aa88"
+    },
+    "48157": {
+      "sourceUrl": "https://www2.census.gov/geo/tiger/TIGER2023/AREAWATER/tl_2023_48157_areawater.zip",
+      "archiveSHA256": "a35f34645f5c47952df8445032506b83aa5da19c1ce889fa0277037fb4417b6e"
+    },
+    "48167": {
+      "sourceUrl": "https://www2.census.gov/geo/tiger/TIGER2023/AREAWATER/tl_2023_48167_areawater.zip",
+      "archiveSHA256": "0433da7e109ae51eba3e6b8d3f62739600155daa59f31731e45eccc35282c776"
+    },
+    "48201": {
+      "sourceUrl": "https://www2.census.gov/geo/tiger/TIGER2023/AREAWATER/tl_2023_48201_areawater.zip",
+      "archiveSHA256": "d121e2181be39af7c1dc07fe3ffbd2da50a637ce6d6603f3641e85791ba5e736"
+    },
+    "48245": {
+      "sourceUrl": "https://www2.census.gov/geo/tiger/TIGER2023/AREAWATER/tl_2023_48245_areawater.zip",
+      "archiveSHA256": "82d300f673799fcecb2876eb933a14ea621be65a7546a42c354489f17707ece8"
+    },
+    "48291": {
+      "sourceUrl": "https://www2.census.gov/geo/tiger/TIGER2023/AREAWATER/tl_2023_48291_areawater.zip",
+      "archiveSHA256": "1154b74e71e7a277d83de1f38323f5731ee411c4050601c89eebe862ce1b1928"
+    },
+    "48167-roads": {
+      "sourceUrl": "https://www2.census.gov/geo/tiger/TIGER2023/ROADS/tl_2023_48167_roads.zip",
+      "archiveSHA256": "56d292f8212eee9b7103887599a38532234f6d17e83d406277c17aa4783ba41e"
+    },
+    "48201-roads": {
+      "sourceUrl": "https://www2.census.gov/geo/tiger/TIGER2023/ROADS/tl_2023_48201_roads.zip",
+      "archiveSHA256": "223477b2b01dc491094738dce6160656dd6c30d8b26d002d78aa470274b04e19"
+    }
+  },
+  "validation": {
+    "overview": {
+      "validPolygons": 74,
+      "landWaterControlPoints": 10,
+      "noaaIndependentChannelInteriorPoints": 0
+    },
+    "coastal": {
+      "validPolygons": 314,
+      "landWaterControlPoints": 40,
+      "noaaIndependentChannelInteriorPoints": 30
+    }
+  },
+  "assetSHA256": "c389299c58b6a923f641a9f28a6f9c8edc412a6a4cf7ed5352ca429b07488ca1",
+  "featureExtractSHA256": "18b3580943d198b9ff24c845ea3463cfa5e081ecdccfeddf3adc5bf583ed65c2",
+  "counts": {
+    "labels": 36,
+    "lineStrings": 62,
+    "landPolygons": {
+      "coastal": 314,
+      "overview": 74
+    }
+  }
+}

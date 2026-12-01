@@ -7,12 +7,15 @@ Open [Traffic atlas](dist/index.html) for a full-screen map of maritime traffic.
 | View | Coverage | Time |
 | --- | --- | --- |
 | San Francisco Bay archive | 611 distinct vessels and 517,385 usable positions across three days | June 15–17, 2023 UTC |
+| [Galveston Harbor archive](dist/index.html?archive=galveston) | 889 distinct vessels and 1,199,344 positions from the Houston Ship Channel to the Gulf of Mexico | June 15–17, 2023 UTC |
 | Helsinki approaches archive | 141 vessels and 10,932 retained positions, first observation per 20-second bin | May 4, 2021, 00:00–00:59 UTC |
 | Live AIS | Selected civilian classes received by Fintraffic / Digitraffic around the northern Baltic | Latest feed update, refreshed once a minute while the live view is open |
 
+Choose a recording region under the map title or a regional date in the timeline. Galveston opens at Bolivar Roads. The chart also covers Texas City, upper Houston Ship Channel and the offshore approaches.
+
 The opening archive plays at 30× unless reduced motion is enabled or playback was paused in this browser session. Pause or change speed in the timeline, or drag to inspect a UTC time. The sun and moon control switches between daylight and night charts and remembers the choice in this browser. The two charts share the same measured depth masks and translucent land relief. Recent portions of a track carry more color as older observations fade. The histogram is report volume over the full selected period. Changing the date updates both its vessels and density overlay. Switching between Live AIS and Historical restores the previous view. Open a regional NOAA-format AIS CSV of up to 32 MB from the menu to replay local data. The file stays on the device. Time fields accept ISO dates, Unix seconds or Unix milliseconds. ISO timestamps without an offset are read as UTC.
 
-Select a vessel to inspect its last observed speed and course, the time of its last AIS report, coordinates, true heading, dimensions and reported draught where available. Historical interpolation uses a maximum report gap of five minutes in the Bay and two minutes in the Helsinki sample. Implausible legs are omitted. A last-known marker remains for up to three minutes when interpolation is unavailable. The live view uses the most recent reported positions within 30 minutes of the published update, indicates a delayed or interrupted feed, and retains a rolling hour of observations received during the browser session. A short ring marks a newly received fix from the past two minutes. Repeated timestamps and session replay do not trigger the effect. Historical icons turn between valid pairs of headings or courses across the shortest angular distance. The vessel inspector preserves the reported values.
+Select a vessel to inspect its last observed speed and course, the time of its last AIS report, coordinates, true heading, dimensions and reported draught where available. Historical interpolation uses a maximum report gap of five minutes in San Francisco Bay and Galveston Bay and two minutes in the Helsinki sample. Implausible legs are omitted. A last-known marker remains for up to three minutes when interpolation is unavailable. The live view uses the most recent reported positions within 30 minutes of the published update, indicates a delayed or interrupted feed, and retains a rolling hour of observations received during the browser session. A short ring marks a newly received fix from the past two minutes. Repeated timestamps and session replay do not trigger the effect. Historical icons turn between valid pairs of headings or courses across the shortest angular distance. The vessel inspector preserves the reported values.
 
 Turn on **Estimate closest pass** in a vessel's information panel to draw projected tracks and the estimated passing distance. This uses local relative ground velocity, a 30-minute horizon, reports up to three minutes old and contacts within 20 nautical miles. The full encounter lab compares changes in maneuver timing against recorded and projected traffic.
 
@@ -20,7 +23,7 @@ The included shorelines, streets, seafloor relief, place names, and historic tra
 
 ## Data and verification
 
-See [San Francisco AIS](data/archive_fleet.md), [Fintraffic live and archived AIS](data/live_fleet.md), [shorelines and streets](data/atlas_geography.md) and [bathymetry](data/atlas_depth_sources.md) for sources, transformations and reproduction instructions. The original data publishers retain their respective attributions.
+See [Galveston AIS](data/archive_fleet_galveston.md), [Galveston bathymetry](data/atlas_depth_galveston.md), [Galveston channels and shorelines](data/galveston_geography.md), [San Francisco AIS](data/archive_fleet.md), [Fintraffic live and archived AIS](data/live_fleet.md), [shorelines and streets](data/atlas_geography.md) and [bathymetry](data/atlas_depth_sources.md) for sources, transformations and reproduction instructions. The original data publishers retain their respective attributions.
 
 ```sh
 node analysis/atlas-verify.cjs

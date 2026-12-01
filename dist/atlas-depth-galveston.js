@@ -1,0 +1,7 @@
+// NOAA 2023 Western Gulf relief model. See data/atlas_depth_galveston.md.
+(() => {
+  const region = {"id":"galveston","name":"Galveston Bay and offshore approaches","bounds":[-95.33,28.96,-94.43,29.79],"source":{"name":"NOAA National Centers for Environmental Information (2023), U.S. Coastal Relief Model, Western Gulf (Volume 5)","url":"https://doi.org/10.25921/5zn5-kn44","modelUrl":"https://www.ngdc.noaa.gov/thredds/catalog/crm/cudem/catalog.html?dataset=crmDatasetScan/cudem/crm_vol5_2023.nc","license":"U.S. government work, public domain in the United States"},"datum":"EGM2008 geoid","datumShort":"EGM2008","verticalCRS":"EPSG:3855","nominalResolution":"1 arc-second source, sampled every two postings (about 54 × 62 m)","description":"NOAA's 2023 gridded terrain model. Values represent approximate depths below the EGM2008 geoid. Tides and clearance are separate.","contours":[1,2,5,10,15,20],"width":1536,"height":1626,"image":"atlas-depth-galveston.png","dayImage":"atlas-depth-galveston-day.png","valueImage":"atlas-depth-galveston-values.png","valueWidth":1229,"valueHeight":1301,"valueScale":0.1,"valueOffset":-0.1,"nodata":0,"reference":"metres below the EGM2008 geoid","projection":"EPSG:3857","displayCellMetresAtCenter":56.8,"valueCellMetresAtCenter":71.0};
+  globalThis.CR_GALVESTON_DEPTH = region;
+  const regions = globalThis.CR_DEPTH?.regions;
+  if (regions && !regions.some(item => item.id === region.id)) regions.push(region);
+})();

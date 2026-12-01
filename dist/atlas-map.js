@@ -205,7 +205,7 @@
         const p=unit(lon,lat),nw=unit(reg.bounds[0],reg.bounds[3]),se=unit(reg.bounds[2],reg.bounds[1]);
         const x=M.clamp(Math.floor(reg.valueWidth*(p[0]-nw[0])/(se[0]-nw[0])),0,reg.valueWidth-1),y=M.clamp(Math.floor(reg.valueHeight*(p[1]-nw[1])/(se[1]-nw[1])),0,reg.valueHeight-1);
         const at=4*(y*reg.valueWidth+x),q=reg.values[at]*256+reg.values[at+1];
-        if(reg.values[at+3]&&q)return {metres:(q-1)/10,datum:reg.id==='san-francisco'?'MHW':'LAT'};
+        if(reg.values[at+3]&&q)return {metres:(q-1)/10,datum:reg.datumShort||(reg.id==='san-francisco'?'MHW':'LAT')};
         return null;
       }
       return null;
@@ -216,7 +216,8 @@
       if(this.layers.depth)for(const reg of this.depths){
         if(overlap(geo,reg.bounds))this.raster(ctx,reg,this.style==='day'?(reg.dayImage||reg.image):reg.image);
       }
-      const regions=(globalThis.ATLAS_GEOGRAPHY?.regions||[]).filter(r=>overlap(geo,r.bounds)),sf=globalThis.CHART_GEOGRAPHY,hasSF=sf&&overlap(geo,sf.bounds)&&z>=8;
+      const regions=[...(globalThis.ATLAS_GEOGRAPHY?.regions||[]),globalThis.CR_GALVESTON].filter(r=>r&&overlap(geo,r.bounds));
+      const sf=globalThis.CHART_GEOGRAPHY,hasSF=sf&&overlap(geo,sf.bounds)&&z>=8;
       ctx.save();this.exclude(ctx,regions.map(r=>r.bounds));this.land(ctx,globalThis.CR_WORLD);ctx.restore();
       for(const r of regions){ctx.save();ctx.beginPath();this.rect(ctx,r.bounds);ctx.clip();if(hasSF&&r.id==='california')this.exclude(ctx,[sf.bounds]);
         const level=z>=7?'coastal':'overview';for(const chunk of r.land)if(chunk.scale===level&&overlap(geo,chunk.bounds))this.land(ctx,chunk);ctx.restore();}

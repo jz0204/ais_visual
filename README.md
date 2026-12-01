@@ -17,6 +17,10 @@ The opening archive plays at 30× unless reduced motion is enabled or playback w
 
 Select a vessel to inspect its last observed speed and course, the time of its last AIS report, coordinates, true heading, dimensions and reported draught where available. Historical interpolation uses a maximum report gap of five minutes in San Francisco Bay and Galveston Bay and two minutes in the Helsinki sample. Implausible legs are omitted. A last-known marker remains for up to three minutes when interpolation is unavailable. The live view uses the most recent reported positions within 30 minutes of the published update, indicates a delayed or interrupted feed, and retains a rolling hour of observations received during the browser session. A short ring marks a newly received fix from the past two minutes. Repeated timestamps and session replay do not trigger the effect. Historical icons turn between valid pairs of headings or courses across the shortest angular distance. The vessel inspector preserves the reported values.
 
+Open [Galveston Encounter watch](dist/index.html?archive=galveston&watch=1) or select **Encounter watch** beneath the map title. Diamonds mark the closest projected passes in view. Select a pair to pause the replay and see its two forecast tracks, predicted separation and UTC of closest approach. Choose the straight or continuing-turn model and adjust the distance and time window. **Compare later AIS tracks** draws the reconstructed result in teal when both vessels have continuous archive coverage. The same watch scans the live Finnish receiver using fresh reports.
+
+The [encounter methods and results](dist/encounter-methods.html#validation) compare both models on 6,965 pair-windows from Galveston and San Francisco on June 17, 2023. The forward-only predictors use reports up to 120 seconds old. Scoring uses later AIS positions with a maximum bracketing gap of 120 seconds. The sampled outcome is minimum distance between reported AIS positions. Hull clearance, collision probability and decisions about right of way require other evidence.
+
 Turn on **Estimate closest pass** in a vessel's information panel to draw projected tracks and the estimated passing distance. This uses local relative ground velocity, a 30-minute horizon, reports up to three minutes old and contacts within 20 nautical miles. The full encounter lab compares changes in maneuver timing against recorded and projected traffic.
 
 The included shorelines, streets, seafloor relief, place names, and historic traffic load from local assets. The optional street basemap and live AIS use the network. In the downloaded project, open `dist/index.html` or serve `dist` with a local static server for browser features that require a web origin, including depth-raster sampling. Source credits and vertical datums are available from the map footer.
@@ -27,6 +31,8 @@ See [Galveston AIS](data/archive_fleet_galveston.md), [Galveston bathymetry](dat
 
 ```sh
 node analysis/atlas-verify.cjs
+node analysis/watch-verify.cjs
+node analysis/watch-backtest.cjs
 node data/archive_fleet_validate.cjs
 node data/live_fleet_check.cjs
 ```

@@ -412,6 +412,49 @@
         }
       }
     }
+    drawWatch(ctx,p){
+      this.watchHits=[];
+      if(!this.watch)return;
+      const {pairs,current,observed}=this.watch;
+      ctx.save();
+      ctx.lineJoin='round';ctx.lineCap='round';
+      const paintPass=(pass,color,dash,fullTrack=false)=>{
+        for(const [path,end] of [[pass.a,pass.pointA],[pass.b,pass.pointB]]){
+          const leg=fullTrack?path.points:path.points.filter((_,i)=>path.times[i]<pass.seconds).concat([end]);
+          ctx.setLineDash(dash);this.line(ctx,leg,color,2.4,true);ctx.setLineDash([]);
+          const start=this.projectTraffic(...path.points[0]);
+          this.ring(ctx,...start,5,color,.9);
+          const finish=this.projectTraffic(...end);
+          this.ring(ctx,...finish,3.5,color,1);
+        }
+        this.line(ctx,[pass.pointA,pass.pointB],color,2,true);
+      };
+      if(observed)paintPass(observed,this.style==='night'&&!this.layers.street?'#7de8cf':'#006859',[2,4],true);
+      if(current)paintPass(current,p.prediction,[7,5]);
+      const marks=current?[...pairs.filter(item=>item.key!==current.key),current]:pairs;
+      for(const pair of marks){
+        const center=EncounterWatch.interpolate(pair.pointA,pair.pointB,.5);
+        const [x,y]=this.projectTraffic(...center),focus=pair===current;
+        if(x<0||y<0||x>this.view.w||y>this.view.h)continue;
+        if(!focus&&this.watchHits.some(hit=>Math.hypot(x-hit.x,y-hit.y)<14))continue;
+        const r=focus?6.5:4.5;
+        ctx.beginPath();ctx.moveTo(x,y-r);ctx.lineTo(x+r,y);ctx.lineTo(x,y+r);ctx.lineTo(x-r,y);ctx.closePath();
+        ctx.fillStyle=focus?p.prediction:p.paper;ctx.fill();ctx.strokeStyle=focus?p.paper:p.prediction;ctx.lineWidth=1.65;ctx.stroke();
+        this.watchHits.push({x,y,key:pair.key});
+        if(!focus)continue;
+        const caption='CPA  '+(pair.distance<.005?'<0.01':pair.distance.toFixed(2))+' nm';
+        ctx.font='600 12px "DM Sans",sans-serif';ctx.textAlign='left';
+        const width=ctx.measureText(caption).width+14;
+        const left=M.clamp(x+10,3,Math.max(3,this.view.w-width-3)),top=M.clamp(y-27,3,this.view.h-24);
+        ctx.beginPath();ctx.roundRect(left,top,width,21,5);ctx.fillStyle=p.pin;ctx.fill();
+        ctx.fillStyle=p.pinText;ctx.fillText(caption,left+7,top+14);
+      }
+      ctx.restore();
+    }
+    watchHit(point){
+      if(!this.watch)return null;
+      return this.watchHits?.slice().reverse().find(h=>Math.hypot(point.x-h.x,point.y-h.y)<=9);
+    }
     drawFleet(ctx,timestamp){
       const {w,h,z,scale}=this.view,p=this.layers.street?palettes.day:this.colors;
       this.marks=[];const labels=[];let animating=false;
@@ -467,12 +510,13 @@
           ctx.fillStyle=p.ruler;ctx.fill();ctx.strokeStyle=p.rulerHalo;ctx.lineWidth=1.5;ctx.stroke();}
       }
       this.fleetLabels(ctx,labels,p);
+      this.drawWatch(ctx,p);
       return animating;
     }
     hit(point){let best=null,score=Infinity;for(const mark of this.marks){const d=Math.hypot(mark.x-point.x,mark.y-point.y);if(d<=mark.r+5&&d<score){best=mark;score=d;}}return best;}
     pointer(e){const hit=this.hit(e.containerPoint),id=hit?.f.id||null;
       if(id!==this.hover){this.hover=id;this.invalidate(false);}
-      this.el.style.cursor=this.measure?'crosshair':hit?'pointer':'';
+      this.el.style.cursor=this.measure?'crosshair':hit||this.watchHit(e.containerPoint)?'pointer':'';
       this.callbacks.hover?.(this.measure?null:hit,e.containerPoint);
       this.callbacks.coord?.(e.latlng,this.depthAt(e.latlng.lng,e.latlng.lat));
     }
@@ -482,6 +526,8 @@
         if(this.ruler.length===2){const [a,b]=this.ruler;this.callbacks.measured?.(M.nm(a.lng,a.lat,b.lng,b.lat),M.bearing(a.lng,a.lat,b.lng,b.lat));}else this.callbacks.measured?.();
         return;
       }
+      const forecast=this.watchHit(e.containerPoint);
+      if(forecast){this.inspect=null;this.callbacks.watchSelect?.(forecast.key);return;}
       const hit=this.hit(e.containerPoint);this.callbacks.select?.(hit?.f||null);
       this.inspect=hit?null:e.latlng;if(this.inspect)this.callbacks.inspect?.(e.latlng,this.depthAt(e.latlng.lng,e.latlng.lat));
     }

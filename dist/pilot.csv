@@ -1,0 +1,7 @@
+case_id,traffic_model,course_change_deg,speed_pct,delay_min,horizon_min,hold_min_nm,test_min_nm,difference_nm,time_to_test_min,hold_limiting_contact,test_limiting_contact,along_track_change_nm,hold_shoreline,test_shoreline,engine
+alcatraz-crossing,forecast,20,100,2,15,0.125799,0.124815,-0.000985,7.094165,linus-p,linus-p,-0.142407,no mapped shoreline crossing,no mapped shoreline crossing,1.0.0
+alcatraz-crossing,recorded,20,100,2,15,0.148698,0.112363,-0.036335,7.111799,linus-p,linus-p,-0.142407,no mapped shoreline crossing,no mapped shoreline crossing,1.0.0
+golden-gate-approaches,forecast,20,100,2,15,0.370503,0.061870,-0.308633,8.092825,adventure-cat-2,adventure-cat-2,-0.120682,intersects mapped land,no mapped shoreline crossing,1.0.0
+golden-gate-approaches,recorded,20,100,2,15,0.135892,0.149136,0.013244,7.797208,tamalpais,adventure-cat-2,-0.120682,intersects mapped land,no mapped shoreline crossing,1.0.0
+alameda-passage,forecast,20,100,2,15,0.059194,0.621678,0.562484,5.880945,csl-spirit,csl-spirit,-0.329230,no mapped shoreline crossing,intersects mapped land,1.0.0
+alameda-passage,recorded,20,100,2,15,0.176923,0.770926,0.594003,5.919415,csl-spirit,csl-spirit,-0.329230,no mapped shoreline crossing,intersects mapped land,1.0.0

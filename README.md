@@ -1,10 +1,34 @@
 # Crossing Room
 
-Crossing Room is an offline-capable research workbench for paired vessel encounter replay. Open [the lab](dist/index.html) in a modern browser and [the research brief](dist/research.html) for the proposed study, literature and pilot results. The app runs entirely in the browser. Personal runs are saved in browser storage. A JSON export contains the case, model and full numerical results. The encounter library can reopen it.
+Open [Traffic atlas](dist/index.html) for a full-screen map of maritime traffic. The chart supports pan, zoom, ship search, vessel information, trailed tracks, local CSV replay and model depths. The [collision encounter lab](dist/encounter.html) and [research brief](dist/research.html) are available from the workspace menu.
 
-The three examples are archived civilian encounters from San Francisco Bay on June 15, 2023. The model compares a constant-course, constant-speed reference with a delayed change in course or speed. The traffic assumption can be a decision-time forecast or the recorded future AIS of the selected contacts. These fixed traffic models support conditional analysis. The study protocol in the brief addresses generalization, interactive response and validation with mariners.
+## Traffic coverage
 
-## Reproduce
+| View | Coverage | Time |
+| --- | --- | --- |
+| San Francisco Bay archive | 611 distinct vessels and 517,385 usable positions across three days | June 15–17, 2023 UTC |
+| Helsinki approaches archive | 141 vessels and 10,932 retained positions, first observation per 20-second bin | May 4, 2021, 00:00–00:59 UTC |
+| Live AIS | Selected civilian classes received by Fintraffic / Digitraffic around the northern Baltic | Latest feed update, refreshed once a minute while the live view is open |
+
+Select an archive date and press Play, or drag the timeline to a UTC time. The histogram is report volume over the full selected period. Changing the date updates both its vessels and density overlay. Switching between Live AIS and Historical restores the previous view. Open a regional NOAA-format AIS CSV of up to 32 MB from the menu to replay local data. The file stays on the device. Time fields accept ISO dates, Unix seconds or Unix milliseconds. ISO timestamps without an offset are read as UTC.
+
+Select a vessel to inspect its last observed speed and course, the time of its last AIS report, coordinates, true heading, dimensions and reported draught where available. Historical interpolation uses a maximum report gap of five minutes in the Bay and two minutes in the Helsinki sample. Implausible legs are omitted. A last-known marker remains for up to three minutes when interpolation is unavailable. The live view uses the most recent reported positions within 30 minutes of the published update, indicates a delayed or interrupted feed, and retains a rolling hour of observations received during the browser session. The source, timestamp and role of each displayed position are available on the chart.
+
+Turn on **Estimate closest pass** in a vessel's information panel to draw projected tracks and the estimated passing distance. This uses local relative ground velocity, a 30-minute horizon, reports up to three minutes old and contacts within 20 nautical miles. The full encounter lab compares changes in maneuver timing against recorded and projected traffic.
+
+The included shorelines, streets, seafloor relief, place names, and historic traffic load from local assets. The optional street basemap and live AIS use the network. In the downloaded project, open `dist/index.html` or serve `dist` with a local static server for browser features that require a web origin, including depth-raster sampling. Source credits and vertical datums are available from the map footer.
+
+## Data and verification
+
+See [San Francisco AIS](data/archive_fleet.md), [Fintraffic live and archived AIS](data/live_fleet.md), [shorelines and streets](data/atlas_geography.md) and [bathymetry](data/atlas_depth_sources.md) for sources, transformations and reproduction instructions. The original data publishers retain their respective attributions.
+
+```sh
+node analysis/atlas-verify.cjs
+node data/archive_fleet_validate.cjs
+node data/live_fleet_check.cjs
+```
+
+## Reproduce an encounter experiment
 
 Node 20 or newer is required for the model checks. Python 3.11 or newer can reproduce the encounter data offline. Run the following from the extracted project root.
 
@@ -14,7 +38,7 @@ node analysis/verify.cjs
 node analysis/reproduce.cjs
 ```
 
-The last command emits the six paired pilot results as CSV. With Matplotlib installed, run `python analysis/plot_pilot.py` to regenerate the Golden Gate figure. See [the data record](data/README.md) for the original archive link and SHA-256 digests, and [cartography](data/coastline.md) for shoreline sources and reconstruction. Browser scripts and the dataset have no network dependencies.
+The last command emits the six paired pilot results as CSV. With Matplotlib installed, run `python analysis/plot_pilot.py` to regenerate the Golden Gate figure. See [the data record](data/README.md) for the original archive link and SHA-256 digests, and [cartography](data/coastline.md) for shoreline sources and reconstruction. The encounter lab and its bundled cases also work offline.
 
 ## Import a case
 
